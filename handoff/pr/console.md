@@ -110,6 +110,8 @@ Library packages are added to the software catalog with the source `openuem` (sy
 - **Duplicate deployments:** every install request created a deployment unless the previous one had failed, so installing a package again left two; the agent's next result then failed with `deployment not singular` and both stayed "In Progress". Install requests now reuse the deployment, merge existing duplicates and are saved one at a time.
 - **Package pickers of the task form** put the package id and name into hyperscript strings; a quote in a name broke the picker and a crafted name could run its own hyperscript. The values are now data attributes.
 - **Test data:** `*.exe` is in `.gitignore`, so the small test executables of `internal/wingetrepo/testdata` are added with `git add -f` (built as described in its README).
+- **Package search sources:** when no source was picked the search fell back to `winget`, `flatpak` and `brew`, so the repository's packages only showed up when their source was selected explicitly in the filter. The fallback includes the repository now, like the deploy search of a computer.
+- **Empty search results:** the "no packages have been found" message had a 2rem top margin, so an empty gap appeared under the search box and the card pushed the content below out of view. The message now sits where the results table sits.
 
 ## Required NATS permissions (openuem-cert-manager PR)
 

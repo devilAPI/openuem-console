@@ -62,8 +62,8 @@ All forks are under `github.com/devilAPI/`. Upstream is `github.com/open-uem/`, 
 | Branch | Role |
 |---|---|
 | `feature/bulk-software-updates` | Development history. **The install scripts build these**, so this is what runs on the test server. |
-| `software-updates` | **PR branch** (#499), squashed (2026-11-20) from one commit per feature step into three commits (features, fixes, dashboard), on top of upstream `main`. Its tree is unchanged.
-| `scheduled-tasks` | **PR branch** for the scheduler (#515): the four `software-updates` commits plus the cherry-picked scheduler commits of the feature branch, squashed into one. |
+| `software-updates` | **PR branch** (#499), squashed (2026-11-20) from one commit per feature step into three commits (features, fixes, dashboard), on top of upstream `main`. `afafd15` adds the search-source and empty-state fix of the development branches.
+| `scheduled-tasks` | **PR branch** for the scheduler (#515): the four `software-updates` commits plus the cherry-picked scheduler commits of the feature branch, squashed into one. `78f00fe` adds the search-source and empty-state fix, `26ca61e` the missing go.sum entries of the nats replacement (the branch didn't build). |
 | `scheduled-events` (ent repo) | The `scheduled_event` schema on a fork of `open-uem/ent` (`devilAPI/ent`), to be contributed upstream. |
 | `remove-task-uploads` | Removal of the MSI task upload (item 3). **Merged** into the feature branches and added as a commit to the PR branches; the branch can be deleted. |
 | `install-script` (console repo only) | Install scripts and this handoff |
