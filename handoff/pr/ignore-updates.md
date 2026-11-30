@@ -25,7 +25,7 @@ Decisions taken:
 
 - **ent:** new `UpdateExclusion` entity (branch `update-exclusions` of devilAPI/ent): `package_id`, `package_name`, `source`, `reason`, `created_at`/`updated_at`, with an optional `owner` (agent) edge and an optional `tenant` edge. No edge = the rule applies to every organization, like the global settings.
 - **nats:** `UpdatePackagesRequest` carries `IgnoredPackageIDs` (branch `ignore-package-updates`).
-- **console:** model functions in `internal/models/update_exclusions.go`; handlers and routes for ignore/un-ignore (`/computers/:uuid/deploy/updates/{ignore,unignore}`) and the `/deploy/updateexclusions` page; the per-computer table greys ignored rows out and the update requests carry the ignored ids; the dashboard's `RefreshAvailableUpdates` subtracts them.
+- **console:** model functions in `internal/models/update_exclusions.go`; handlers and routes for ignore/un-ignore (`/computers/:uuid/deploy/updates/{ignore,unignore}`) and the `/deploy/updateexclusions` page; the per-computer table greys ignored rows out and the update requests carry the ignored ids; the dashboard's `RefreshAvailableUpdates` subtracts them. The confirmation of an ignore/un-ignore swaps only the affected row out of band (htmx `hx-swap-oob`, the row inside a `<template>` because the HTML fragment parser drops a bare `<tr>`), it doesn't ask the agent for its updates again: the modal closes right away and the row changes in under half a second.
 - **agent:** skips ignored packages when it enumerates the available updates itself, filters them defensively from explicit requests, and refuses a run where every selected package is ignored.
 
 ## Testing
