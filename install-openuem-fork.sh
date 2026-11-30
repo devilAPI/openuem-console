@@ -30,6 +30,13 @@ CONSOLE_BRANCH="${CONSOLE_BRANCH:-feature/ignore-package-updates}"
 AGENT_REPO="${AGENT_REPO:-https://github.com/devilAPI/openuem-agent}"
 AGENT_BRANCH="${AGENT_BRANCH:-feature/ignore-package-updates}"
 BUILD_AGENTS="${BUILD_AGENTS:-1}"
+# The agent setup is published as the OpenUEM.AgentFork package of the console's
+# private winget repository, with a new version on every run (agent version plus
+# a UTC timestamp), so it can be redeployed from the console to update all
+# endpoints. AGENT_PKG_VERSION pins the version, AGENT_PKG_KEEP says how many
+# versions are kept before older ones are deleted.
+AGENT_PKG_VERSION="${AGENT_PKG_VERSION:-}"
+AGENT_PKG_KEEP="${AGENT_PKG_KEEP:-5}"
 # The Windows setup program openuem-agent-fork-setup.exe bundles the official agent
 # installer of this version, the fork's agent, the certificates and
 # install-openuem-agent-fork.ps1 (taken from next to this script or downloaded).
@@ -634,15 +641,26 @@ DOCKERFILE_EOF
     # Publish the setup program in the console's private winget repository,
     # globally (every organization can install it). The repository directory is
     # bind-mounted into the console and read live, so no restart is needed; the
-    # package catalog is synchronized periodically. Agents without this setup
-    # can be upgraded with: winget install OpenUEM.AgentFork (also update)
+    # package catalog is synchronized periodically.
     #
-    # The fork agent has no self-update, so this is the way to upgrade it.
+    # The fork agent has no self-update, so this is the way to upgrade it: every
+    # run publishes a new version with the newest agent, and redeploying the
+    # package in the console (Deploy -> Software library -> Install) updates all
+    # endpoints: winget installs the newest version, the setup swaps the binary.
+    # Agents without this setup can be upgraded with: winget install OpenUEM.AgentFork
     # --------------------------------------------------------------------
     AGENT_VERSION="$(sed -n 's/^const VERSION = "\(.*\)".*/\1/p' "$INSTALL_DIR/src/openuem-agent/internal/commands/report/version.go" | head -n1)"
     [ -n "$AGENT_VERSION" ] || AGENT_VERSION="0.0.0"
-    PKG_DIR="$INSTALL_DIR/winget-repository/OpenUEM.AgentFork/$AGENT_VERSION"
-    PKG_FILE="openuem-agent-fork-setup-$AGENT_VERSION.exe"
+    # A new version for every run: the package always carries the newest agent, and
+    # winget doesn't show an update when a version is replaced in place, so every
+    # build gets the agent version plus a UTC timestamp as the fourth part, which is
+    # always higher than the previous one. Redeploy the package in the console
+    # (Deploy -> Install) to update all endpoints with this build. AGENT_PKG_VERSION
+    # pins the version, the newest AGENT_PKG_KEEP versions are kept.
+    AGENT_PKG_VERSION="${AGENT_PKG_VERSION:-${AGENT_VERSION}.$(date -u +%Y%m%d%H%M%S)}"
+    [[ "$AGENT_PKG_VERSION" =~ ^[0-9A-Za-z.+_-]+$ ]] || die "invalid AGENT_PKG_VERSION: $AGENT_PKG_VERSION"
+    PKG_DIR="$INSTALL_DIR/winget-repository/OpenUEM.AgentFork/$AGENT_PKG_VERSION"
+    PKG_FILE="openuem-agent-fork-setup-$AGENT_PKG_VERSION.exe"
     mkdir -p "$PKG_DIR"
     install -m 600 "$AGENTS_DIR/windows-amd64/openuem-agent-fork-setup.exe" "$PKG_DIR/$PKG_FILE"
     PKG_SHA256="$(sha256sum "$PKG_DIR/$PKG_FILE" | cut -d" " -f1 | tr "a-f" "A-F")"
@@ -650,7 +668,7 @@ DOCKERFILE_EOF
     cat >"$PKG_DIR/package.json" <<JSON_EOF
 {
   "packageIdentifier": "OpenUEM.AgentFork",
-  "packageVersion": "$AGENT_VERSION",
+  "packageVersion": "$AGENT_PKG_VERSION",
   "packageName": "OpenUEM Agent (fork)",
   "publisher": "OpenUEM fork",
   "installerType": "inno",
@@ -662,7 +680,12 @@ DOCKERFILE_EOF
   "uploaded": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 JSON_EOF
-    info "Published OpenUEM.AgentFork $AGENT_VERSION in the private winget repository (every organization can install and upgrade the agent with winget)"
+    # The repository grows with every run, keep only the newest versions
+    mapfile -t pkg_old_versions < <(ls -1 "$INSTALL_DIR/winget-repository/OpenUEM.AgentFork" | sort -rV | tail -n +"$((AGENT_PKG_KEEP + 1))")
+    for pkg_version in "${pkg_old_versions[@]}"; do
+        [ -n "$pkg_version" ] && rm -rf -- "$INSTALL_DIR/winget-repository/OpenUEM.AgentFork/$pkg_version"
+    done
+    info "Published OpenUEM.AgentFork $AGENT_PKG_VERSION in the private winget repository (redeploy it in the console to update all endpoints with this build)"
 
     # ------------------------------------------------------------------------
     # Linux installer: install-openuem-agent-fork.sh with the certificates, the
@@ -831,5 +854,12 @@ Agent binaries built from the fork: ${INSTALL_DIR}/agent-builds/latest/
     # the path is shown by: systemctl cat openuem-agent (ExecStart=)
     install -m 755 openuem-agent <agent binary path>
     systemctl start openuem-agent
+
+Update the agent on all endpoints from this server:
+  This run published the OpenUEM.AgentFork ${AGENT_PKG_VERSION:-} package of the
+  software library (Deploy > Software library), with this build of the agent.
+  To roll it out select the computers and use Deploy > Install, like any other
+  package: winget installs the newest version and the setup swaps the binary.
+  Run this script again to publish the next build, then redeploy the package.
 EOF
 fi

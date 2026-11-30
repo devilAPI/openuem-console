@@ -12,7 +12,9 @@
        (optionally /tenantid=<id> /siteid=<id>), with the certificates next to the
        installer (also passed via /cacert= /cert= /key= /sftpcert=)
     3. The installed agent binary is replaced with the fork's build, the official one is
-       kept as <binary>.official
+       kept as <binary>.official, and the official updater service
+       (openuem-agent-updater) is disabled: it would install the official agent again
+       when the console's "Update agents" runs, like the Linux installer does
 
     It is run again on an already installed computer to update the fork's agent: the
     official installer is run again (it keeps the existing config, UUID, organization
@@ -332,6 +334,15 @@ if (-not $OfficialOnly) {
     for ($i = 0; $i -lt 30 -and (Get-Process -Name openuem-agent -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
     if (-not (Test-Path "$agentExe.official")) { Copy-Item $agentExe "$agentExe.official" }
     Copy-Item (Join-Path $WorkDir "openuem-agent.exe") $agentExe -Force
+
+    # The official updater would install the official agent again when the console's
+    # "Update agents" runs; the Linux installer of the fork disables it too
+    $updater = Get-Service openuem-agent-updater -ErrorAction SilentlyContinue
+    if ($updater) {
+        Write-Step "Disabling the official updater service openuem-agent-updater"
+        try { Stop-Service openuem-agent-updater -Force -ErrorAction Stop } catch { }
+        Set-Service openuem-agent-updater -StartupType Disabled
+    }
 }
 # The installer copied the certificates to the agent's folder
 Remove-CopiedFiles

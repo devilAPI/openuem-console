@@ -182,8 +182,9 @@ The server install script patches them in. The `openuem-certs` container regener
 
 **Fork agent published as a winget package (`install-openuem-fork.sh`):**
 
-- The fork agent has no self-update subscription (`agent.update.<uuid>` is upstream-only). Update servers releases can't roll over the fork agents, and the console's "Update agents" action doesn't reach them either (their JetStream consumer doesn't include the subject). No auto-update, and no risk of being overwritten by the official agent.
-- That is why the setup program is published into the private winget repository after every agent build: `OpenUEM.AgentFork`, version read from `openuem-agent/internal/commands/report/version.go`, installer type `inno` with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` switches, arch `x64`, written directly to `<install dir>/winget-repository/OpenUEM.AgentFork/<version>/` **without a tenant id**, so it is global: every organization sees it in Deploy → Install and can install or upgrade the agent like any other package (`winget install OpenUEM.AgentFork`).
+- The fork agent has no self-update subscription (`agent.update.<uuid>` is upstream-only). Update servers releases can't roll over the fork agents, and the console's "Update agents" action doesn't reach them either (their JetStream consumer doesn't include the subject; the official updater service is disabled on Windows like on Linux). No auto-update, and no risk of being overwritten by the official agent.
+- That is why the setup program is published into the private winget repository after every agent build: `OpenUEM.AgentFork`, installer type `inno` with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` switches, arch `x64`, written directly to `<install dir>/winget-repository/OpenUEM.AgentFork/<version>/` **without a tenant id**, so it is global: every organization sees it in Deploy → Install and can install or upgrade the agent like any other package (`winget install OpenUEM.AgentFork`).
+- **A new version for every run:** the version is the agent version (from `openuem-agent/internal/commands/report/version.go`) plus a UTC timestamp as the fourth part, e.g. `0.11.0.20261130132930` (`AGENT_PKG_VERSION` pins it, the newest `AGENT_PKG_KEEP`, default 5, versions are kept). winget doesn't show an update when a version is replaced in place, so the timestamp makes every build a higher version. This is the redeploy loop for the agent: run the server script (it rebuilds the agent and publishes the next version), then Deploy → Software library → select the computers → Install: the agents run `winget install --id OpenUEM.AgentFork` without a version, winget picks the newest version, and the setup swaps in the new binary. Verified on the VM: winget accepts the timestamped version, installs it over an existing install ("Found an existing package already installed. Trying to upgrade...", exit 0) and the agent service runs with the new binary afterwards.
 - The repository directory is bind-mounted into the console and read live, so the console doesn't need a restart; the package catalog sync (every 30 min at startup) makes it searchable.
 
 ### 3.3 Install scripts (`install-script` branch)
@@ -196,7 +197,7 @@ curl -fsSL https://raw.githubusercontent.com/devilAPI/openuem-console/install-sc
 
 - **Install:** a fresh install sets up Docker plus the official `openuem-docker` stack, then builds the console image and the agent binaries from the fork.
 - **Update:** running it again updates. It keeps `.env`, the certificates and the database, and appends new upstream settings.
-- **Settings:** environment variables, e.g. `OPENUEM_DOMAIN`, `SERVER_IP`, `CONSOLE_BRANCH`, `AGENT_BRANCH`, `WORKER_REPO`/`WORKER_BRANCH`, `BUILD_AGENTS`.
+- **Settings:** environment variables, e.g. `OPENUEM_DOMAIN`, `SERVER_IP`, `CONSOLE_BRANCH`, `AGENT_BRANCH`, `WORKER_REPO`/`WORKER_BRANCH`, `BUILD_AGENTS`, `AGENT_PKG_VERSION` (pin the `OpenUEM.AgentFork` version, default: agent version + UTC timestamp), `AGENT_PKG_KEEP` (versions kept, default 5).
 - **Worker:** it builds the agents worker from `WORKER_REPO` when that repository exists; otherwise it keeps the official one and prints a warning.
 - **Retries:** builds are retried 3 times, because downloads from the Go proxy sometimes break.
 - **Workers don't migrate:** `ENV=prod` is set for the published workers and the OCSP responder, so only the console migrates the database. Older workers otherwise drop the console's new columns.
@@ -214,7 +215,10 @@ curl -fsSL https://raw.githubusercontent.com/devilAPI/openuem-console/install-sc
     `/server=<nats-host>:<port> /sftp=<port> /vnc=<port> /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`,
     the certificates next to the installer and also via `/cacert= /cert= /key= /sftpcert=`,
     plus `/tenantid=<id> /siteid=<id>` when `-OrgID`/`-SiteID` are given;
-  - replaces the installed agent binary, keeping the original as `.official`.
+  - replaces the installed agent binary, keeping the original as `.official`, and
+    disables the official updater service `openuem-agent-updater` (it would install
+    the official agent again when the console's "Update agents" runs; the Linux
+    installer does the same); verified on the VM: `Stopped/Disabled` afterwards.
   - **Also on updates** the official installer is run again (verified on the VM: a re-run
     exits 0, keeps UUID/TenantID/SiteID/ports in `config\openuem.ini` and only replaces the
     binary), then the fork binary is swapped in again.
