@@ -502,3 +502,15 @@ New branches (all pushed):
 - The console and agent `go.mod` replace directives pin the new ent/nats commits.
 - Console checks: `go build ./...`, `templ generate` (v0.3.1001), `go test ./internal/views/...` pass; `internal/models` `TestUserTestSuite`/`TestSMTPTestSuite` fail exactly as on the base branch (pre-existing). Agent: `go test ./...` and the Windows cross-build pass.
 - Un-ignore on a computer removes every rule that applies there (own, organization's, everyone's), with a confirm; single rules are removed from the Ignored updates tab.
+
+### 9.1 Security review and hardening (2026-11-30, commit cc0fa20)
+
+A security audit of the fork's additions produced these fixes (all on `feature/ignore-package-updates`, commit `cc0fa20`):
+
+- **Stored cross-tenant XSS (fixed):** UIkit tooltips render their title as HTML; the exclusion reason (and the users of a user-scoped package) are HTML-escaped before reaching the `uk-tooltip` attribute (`updates_views.templ`).
+- **Global rules are only deleted in the console's global view:** `/admin/updateexclusions` (+ POST `/:id/delete`) is the global view of the Ignored updates tab (`TenantID=-1`). An organization's tab lists everyone rules but can't delete them, and un-ignore removes only the computer's and its organization's rules (`update_exclusions.go`, `models/update_exclusions.go`, `update_exclusions.templ`). Creating an everyone rule from a computer page stays possible: upstream's console model trusts every console user with every tenant (the `:tenant` URL parameter is navigational), documented in the PR body as a known consequence.
+- **Deploy-to-selected-agents IDOR (fixed):** `deploy.go` now verifies every agent ID with `GetAgentById` before publishing, like the bulk update path.
+- **Software library:** `winget_library.go` refuses deleting shared (TenantID 0) packages from a tenant view, refuses an upload from the global view with the "organization" scope (no silent sharing) and validates the visibility value.
+- **Winget source tokens:** the HMAC key is derived from the JWT key (`agentTokenKey`), separating the token domain from the email-confirmation JWTs; keys shorter than 16 bytes are refused (`wingetrepo/rest.go`, `MinAgentTokenKeyLength`, startup error logged in `common/db.go`). Changing the derivation invalidates the registered source URLs; the agents' 30-minute re-registration job repairs them automatically.
+- **Server-side length validation** of the exclusion fields (package id/name/source/reason, 256/256/64/256).
+- New i18n keys in all 7 locales; `locales_test.go` extended. Not fixed on purpose (accepted risks): token travels in the URL path (winget's REST source model), TOCTOU on exclusion creation (worst case a duplicate equivalent rule).
