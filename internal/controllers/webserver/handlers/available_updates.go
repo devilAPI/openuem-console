@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"log"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -117,6 +118,16 @@ func (h *Handler) RefreshAvailableUpdates() {
 				return
 			}
 			info.Count = len(response.Updates)
+
+			// The updates OpenUEM ignores don't need a deployment, so they don't
+			// count. If the rules can't be read, the count stays as the agent reported it
+			if ignored, err := h.Model.GetIgnoredPackageIDsForAgent(source.ID); err == nil {
+				for _, u := range response.Updates {
+					if slices.Contains(ignored, u.PackageId) {
+						info.Count--
+					}
+				}
+			}
 
 			mu.Lock()
 			next[source.ID] = info

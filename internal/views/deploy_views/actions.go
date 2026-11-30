@@ -19,6 +19,8 @@ const (
 
 	// TabUpdateStatus isn't an action: it shows the status of the agents' update runs
 	TabUpdateStatus = "updatestatus"
+	// TabUpdateExclusions isn't an action: it shows the packages whose updates are ignored
+	TabUpdateExclusions = "updateexclusions"
 	// TabLibrary isn't an action: it shows the packages of the private winget repository
 	TabLibrary = "library"
 	// TabScheduled isn't an action: it shows the tasks scheduled to run automatically
@@ -77,6 +79,8 @@ func actionTitle(action string) string {
 		return "updateall.tab"
 	case TabUpdateStatus:
 		return "updatestatus.tab"
+	case TabUpdateExclusions:
+		return "updateexclusions.tab"
 	case TabLibrary:
 		return "library.tab"
 	case TabScheduled:

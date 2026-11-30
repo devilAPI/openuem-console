@@ -137,7 +137,14 @@ func (h *Handler) queuePackageUpdates(agentIDs []string) map[string]queueOutcome
 }
 
 func (h *Handler) queueAgentPackageUpdates(agentID string) error {
-	data, err := json.Marshal(openuem_nats.UpdatePackagesRequest{AgentId: agentID, RequestedAt: time.Now()})
+	// The agent enumerates the available updates itself: tell it which packages
+	// OpenUEM ignores, so it doesn't update them
+	ignored, err := h.Model.GetIgnoredPackageIDsForAgent(agentID)
+	if err != nil {
+		return err
+	}
+
+	data, err := json.Marshal(openuem_nats.UpdatePackagesRequest{AgentId: agentID, IgnoredPackageIDs: ignored, RequestedAt: time.Now()})
 	if err != nil {
 		return err
 	}
@@ -334,7 +341,13 @@ type errAgentUpdateRefused struct{ reason string }
 func (e errAgentUpdateRefused) Error() string { return e.reason }
 
 func (h *Handler) requestAgentPackageUpdates(agentID string, packages []openuem_nats.AvailableUpdate) error {
-	data, err := json.Marshal(openuem_nats.UpdatePackagesRequest{AgentId: agentID, Packages: packages})
+	// The console doesn't send ignored packages, and the agent skips them anyway
+	ignored, err := h.Model.GetIgnoredPackageIDsForAgent(agentID)
+	if err != nil {
+		return err
+	}
+
+	data, err := json.Marshal(openuem_nats.UpdatePackagesRequest{AgentId: agentID, Packages: packages, IgnoredPackageIDs: ignored})
 	if err != nil {
 		return err
 	}
@@ -438,6 +451,19 @@ func (h *Handler) ComputerUpdatePackages(c echo.Context) error {
 		if len(packages) == 0 {
 			return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.no_packages_selected"), false))
 		}
+
+		// The updates of ignored packages are not sent: the agent skips them anyway
+		ignored, err := h.Model.GetIgnoredPackageIDsForAgent(agentID)
+		if err != nil {
+			return RenderError(c, partials.ErrorMessage(err.Error(), false))
+		}
+		packages = slices.DeleteFunc(packages, func(p openuem_nats.AvailableUpdate) bool {
+			return slices.Contains(ignored, p.PackageId)
+		})
+
+		if len(packages) == 0 {
+			return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.no_packages_selected"), false))
+		}
 	}
 
 	if err := h.requestAgentPackageUpdates(agentID, packages); err != nil {
@@ -463,6 +489,12 @@ func (h *Handler) renderComputerAvailableUpdates(c echo.Context, successMessage 
 		return RenderError(c, partials.ErrorMessage(err.Error(), false))
 	}
 
+	// The updates of these packages are ignored on this computer
+	exclusions, err := h.Model.GetUpdateExclusionsForAgent(agentID)
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(err.Error(), true))
+	}
+
 	if h.NATSConnection == nil || !h.NATSConnection.IsConnected() {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "nats.not_connected"), false))
 	}
@@ -477,5 +509,24 @@ func (h *Handler) renderComputerAvailableUpdates(c echo.Context, successMessage 
 		return RenderError(c, partials.ErrorMessage(fmt.Sprintf("could not read the agent's response: %v", err), false))
 	}
 
-	return RenderView(c, computers_views.AvailableUpdates(agentID, &response, successMessage, commonInfo))
+	// The rules that apply to this computer, keyed by package id. The most
+	// specific one wins: the computer's own rule over its organization's over
+	// everyone's, so the badge shows the scope that's actually ignored
+	ignored := map[string]*ent.UpdateExclusion{}
+	for _, e := range exclusions {
+		switch {
+		case e.Edges.Owner != nil:
+			ignored[e.PackageID] = e
+		case e.Edges.Tenant != nil:
+			if _, ok := ignored[e.PackageID]; !ok {
+				ignored[e.PackageID] = e
+			}
+		default:
+			if _, ok := ignored[e.PackageID]; !ok {
+				ignored[e.PackageID] = e
+			}
+		}
+	}
+
+	return RenderView(c, computers_views.AvailableUpdates(agentID, &response, ignored, successMessage, commonInfo))
 }

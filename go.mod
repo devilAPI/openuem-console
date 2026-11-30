@@ -134,6 +134,6 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-replace github.com/open-uem/nats => github.com/devilAPI/nats v0.0.0-20261105200231-d9b855acd99e
+replace github.com/open-uem/nats => github.com/devilAPI/nats v0.0.0-20261130091714-2d2103cd1fe5
 
-replace github.com/open-uem/ent => github.com/devilAPI/ent v0.0.0-20261120155057-2817c60008ba
+replace github.com/open-uem/ent => github.com/devilAPI/ent v0.0.0-20261130091640-a359d24bfe2f
