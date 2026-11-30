@@ -273,10 +273,13 @@ templ updateRowTr(agentId string, index int, u openuem_nats.AvailableUpdate, exc
 
 // UpdateExclusionResult is the answer of an ignore or un-ignore request: the
 // confirmation message (the target of the request) and the row of the package,
-// swapped out of band
+// swapped out of band. A <tr> on its own is dropped by the HTML fragment
+// parser, so htmx takes it out of a template element
 templ UpdateExclusionResult(message string, agentId string, index int, u openuem_nats.AvailableUpdate, exclusion *ent.UpdateExclusion, commonInfo *partials.CommonInfo) {
 	@partials.SuccessMessage(message)
-	@updateRowTr(agentId, index, u, exclusion, true, commonInfo)
+	<template>
+		@updateRowTr(agentId, index, u, exclusion, true, commonInfo)
+	</template>
 }
 
 templ ignoreUpdateModal(agentId string, index int, u openuem_nats.AvailableUpdate, commonInfo *partials.CommonInfo) {
