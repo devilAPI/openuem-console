@@ -514,3 +514,19 @@ A security audit of the fork's additions produced these fixes (all on `feature/i
 - **Winget source tokens:** the HMAC key is derived from the JWT key (`agentTokenKey`), separating the token domain from the email-confirmation JWTs; keys shorter than 16 bytes are refused (`wingetrepo/rest.go`, `MinAgentTokenKeyLength`, startup error logged in `common/db.go`). Changing the derivation invalidates the registered source URLs; the agents' 30-minute re-registration job repairs them automatically.
 - **Server-side length validation** of the exclusion fields (package id/name/source/reason, 256/256/64/256).
 - New i18n keys in all 7 locales; `locales_test.go` extended. Not fixed on purpose (accepted risks): token travels in the URL path (winget's REST source model), TOCTOU on exclusion creation (worst case a duplicate equivalent rule).
+
+### 9.2 VM test results (2026-11-30, console @ 7411459, agent build 9775404)
+
+The server (uemserver) was updated with the install script and the Windows VM (uemclient1) runs the new agent binary (the setup exe in `agent-builds/latest` is also current). All green:
+
+- **Migration:** the console created `update_exclusions` on startup (the workers stay on `ENV=prod`, as designed).
+- **Computer scope + reason:** row greyed (`uk-text-muted`), checkbox unchecked and disabled, badge `Ignored · This computer`, reason in the tooltip, DB row with the agent edge. "Update all" counts only the non-ignored packages.
+- **Un-ignore:** restores the row; a left-over global rule is reported by name ("ignored for every organization ... managed in the console's global view").
+- **Organization scope:** badge `Ignored · This organization`, DB row with the tenant edge.
+- **Everyone scope:** badge `Ignored · Everyone`; un-ignore from the computer page does NOT remove it; the tenant tab lists it without a delete button (with a link to the global view); `/admin/updateexclusions` lists only everyone rules and its delete works.
+- **XSS:** a reason of `<img src=x onerror=...>` renders as text in the UIkit tooltip (no img element, no execution).
+- **Update run (the critical one):** with 2 of 3 updates ignored, "Update all (1)" ran and the agent's report reads "1 updated, 0 failed of 1 packages" — the agent filtered both ignored packages itself (`IgnoredPackageIDs` works end to end), and the non-ignored App Installer was upgraded in the user session.
+- **Winget source token (key derivation change):** clicking Register on the Software library page re-registered the source for the live agent with the new token; `/information` answers 200 with it and 401 with a wrong one. **Note for updates of existing installs: agents keep the old source URL until the Register button is clicked (fresh admissions register automatically).**
+- The test exclusions were removed again (DB empty, tab shows the empty state).
+
+Left to try for real: flatpak/Homebrew rows (no Linux agent was up), and the Deploy → Update-all/scheduled path shares the same code as the tested per-computer run.
