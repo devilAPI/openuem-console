@@ -25,10 +25,10 @@ OPENUEM_DOCKER_REPO="${OPENUEM_DOCKER_REPO:-https://github.com/open-uem/openuem-
 OPENUEM_DOCKER_REF="${OPENUEM_DOCKER_REF:-main}"
 
 CONSOLE_REPO="${CONSOLE_REPO:-https://github.com/devilAPI/openuem-console}"
-CONSOLE_BRANCH="${CONSOLE_BRANCH:-feature/bulk-software-updates}"
+CONSOLE_BRANCH="${CONSOLE_BRANCH:-feature/ignore-package-updates}"
 
 AGENT_REPO="${AGENT_REPO:-https://github.com/devilAPI/openuem-agent}"
-AGENT_BRANCH="${AGENT_BRANCH:-feature/bulk-software-updates}"
+AGENT_BRANCH="${AGENT_BRANCH:-feature/ignore-package-updates}"
 BUILD_AGENTS="${BUILD_AGENTS:-1}"
 # The Windows setup program openuem-agent-fork-setup.exe bundles the official agent
 # installer of this version, the fork's agent, the certificates and
