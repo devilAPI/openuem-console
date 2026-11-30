@@ -213,6 +213,7 @@ templ availableUpdatesTable(agentId string, updates []openuem_nats.AvailableUpda
 									hx-confirm={ i18n.T(ctx, "package_updates.unignore_confirm", row.Update.PackageName) }
 								>
 									<input type="hidden" name="packageId" value={ row.Update.PackageId }/>
+									<input type="hidden" name="packageName" value={ row.Update.PackageName }/>
 									<button type="submit" class="uk-button uk-button-default uk-button-small">
 										<uk-icon hx-history="false" icon="eye" custom-class="h-4 w-4 mr-2" uk-cloack></uk-icon>
 										{ i18n.T(ctx, "package_updates.unignore") }
