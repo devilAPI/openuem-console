@@ -10,6 +10,15 @@ import (
 	"github.com/open-uem/openuem-console/internal/views/partials"
 )
 
+// Server-side limits of the exclusion fields. The form suggests the same ones,
+// but the values are stored and shown to every console user, so they can't be
+// sent unbounded
+const (
+	maxExclusionPackageIDLength = 256
+	maxExclusionTextLength      = 256
+	maxExclusionSourceLength    = 64
+)
+
 // ComputerIgnoreUpdate ignores the updates of a package on a computer, on every
 // computer of its organization, or on every computer
 func (h *Handler) ComputerIgnoreUpdate(c echo.Context) error {
@@ -32,6 +41,18 @@ func (h *Handler) ComputerIgnoreUpdate(c echo.Context) error {
 	if packageID == "" {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.no_empty_id"), false))
 	}
+	if len(packageID) > maxExclusionPackageIDLength {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.input_too_long"), false))
+	}
+
+	// The free-text fields are stored and shown to every console user, so they are bounded
+	// (the form suggests the same limits) and can't grow without one
+	packageName := c.FormValue("packageName")
+	source := c.FormValue("source")
+	reason := c.FormValue("reason")
+	if len(packageName) > maxExclusionTextLength || len(source) > maxExclusionSourceLength || len(reason) > maxExclusionTextLength {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.input_too_long"), false))
+	}
 
 	scope := c.FormValue("scope")
 	switch scope {
@@ -40,7 +61,7 @@ func (h *Handler) ComputerIgnoreUpdate(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.invalid_scope"), false))
 	}
 
-	if err := h.Model.CreateUpdateExclusion(agentID, packageID, c.FormValue("packageName"), c.FormValue("source"), c.FormValue("reason"), scope); err != nil {
+	if err := h.Model.CreateUpdateExclusion(agentID, packageID, packageName, source, reason, scope); err != nil {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.could_not_ignore", err.Error()), true))
 	}
 
@@ -48,8 +69,8 @@ func (h *Handler) ComputerIgnoreUpdate(c echo.Context) error {
 }
 
 // ComputerUnignoreUpdate stops ignoring the updates of a package on a computer.
-// Every rule that applies to it is removed: its own, its organization's and
-// everyone's
+// The computer's own rules and its organization's are removed. Rules that apply
+// to every organization are only removed from the console's global view
 func (h *Handler) ComputerUnignoreUpdate(c echo.Context) error {
 	commonInfo, err := h.GetCommonInfo(c)
 	if err != nil {
@@ -71,7 +92,7 @@ func (h *Handler) ComputerUnignoreUpdate(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.no_empty_id"), false))
 	}
 
-	if err := h.Model.DeleteUpdateExclusionsForAgent(agentID, packageID); err != nil {
+	if err := h.Model.DeleteUpdateExclusionsForAgent(agentID, packageID, commonInfo.TenantID == "-1"); err != nil {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.could_not_unignore", err.Error()), true))
 	}
 
@@ -111,8 +132,9 @@ func (h *Handler) DeployUpdateExclusionDelete(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "tenants.could_not_convert_to_int", err.Error()), true))
 	}
 
-	// The exclusion must belong to the current organization: its own rules,
-	// everyone's rules and the rules of its computers
+	// The exclusion must be one this organization can manage: its own rules, its
+	// computers' rules and the rules that apply to every organization (which only
+	// the console's global view may delete)
 	exclusions, err := h.Model.GetUpdateExclusions(tenantID)
 	if err != nil {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_list", err.Error()), true))
@@ -125,10 +147,16 @@ func (h *Handler) DeployUpdateExclusionDelete(c echo.Context) error {
 
 	found := false
 	for _, e := range exclusions {
-		if e.ID == id {
-			found = true
-			break
+		if e.ID != id {
+			continue
 		}
+		found = true
+		// Rules that apply to every organization are only managed in the console's
+		// global view, so an organization can't erase a rule another one relies on
+		if tenantID != -1 && e.Edges.Owner == nil && e.Edges.Tenant == nil {
+			found = false
+		}
+		break
 	}
 	if !found {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.not_found"), false))

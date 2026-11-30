@@ -184,6 +184,9 @@ func (h *Handler) Register(e *echo.Echo, registerRateLimit float64) {
 	e.GET("/deploy/updateall", h.DeployUpdateAll, h.IsAuthenticated)
 	e.GET("/deploy/updatestatus", h.DeployUpdateStatus, h.IsAuthenticated)
 	e.GET("/deploy/updateexclusions", h.DeployUpdateExclusions, h.IsAuthenticated)
+	// The console's global view: only the rules that apply to every organization
+	e.GET("/admin/updateexclusions", h.DeployUpdateExclusions, h.IsAuthenticated)
+	e.POST("/admin/updateexclusions/:id/delete", h.DeployUpdateExclusionDelete, h.IsAuthenticated)
 	e.POST("/deploy/updateexclusions/:id/delete", h.DeployUpdateExclusionDelete, h.IsAuthenticated)
 	e.GET("/deploy/library", h.DeployLibrary, h.IsAuthenticated)
 	e.GET("/deploy/scheduled", h.ScheduledEvents, h.IsAuthenticated)

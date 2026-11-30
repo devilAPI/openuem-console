@@ -33,6 +33,7 @@ func TestBundlesLoad(t *testing.T) {
 		"package_updates.unignore_confirm",
 		"package_updates.unignored",
 		"package_updates.no_empty_id",
+		"package_updates.input_too_long",
 		"package_updates.invalid_scope",
 		"package_updates.could_not_ignore",
 		"package_updates.could_not_unignore",
@@ -47,7 +48,11 @@ func TestBundlesLoad(t *testing.T) {
 		"updateexclusions.empty",
 		"updateexclusions.could_not_list",
 		"updateexclusions.could_not_delete",
+		"updateexclusions.global_only",
 		"updateexclusions.not_found",
+		"library.no_tenant",
+		"library.invalid_scope",
+		"library.global_only",
 	}
 
 	for _, locale := range []string{"en", "de", "es", "ca", "fr", "pt", "no"} {

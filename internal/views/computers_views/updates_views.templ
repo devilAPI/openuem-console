@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"github.com/invopop/ctxi18n/i18n"
 	"github.com/labstack/echo/v4"
 	"github.com/open-uem/ent"
@@ -287,7 +288,7 @@ templ ignoreUpdateModal(agentId string, index int, u openuem_nats.AvailableUpdat
 
 templ updateScope(u openuem_nats.AvailableUpdate) {
 	if u.Scope == openuem_nats.PackageScopeUser {
-		<span class="uk-badge" uk-tooltip={ "title: " + strings.Join(u.Users, ", ") }>
+		<span class="uk-badge" uk-tooltip={ "title: " + html.EscapeString(strings.Join(u.Users, ", ")) }>
 			{ i18n.T(ctx, "package_updates.scope_user") }
 		</span>
 	} else if u.Scope == openuem_nats.PackageScopeMachine {
@@ -415,10 +416,11 @@ func exclusionScopeKey(e *ent.UpdateExclusion) string {
 	}
 }
 
-// ignoredTooltip is why the updates of a package are ignored
+// ignoredTooltip is why the updates of a package are ignored. UIkit tooltips
+// render their title as HTML, so any free text is escaped here
 func ignoredTooltip(ctx context.Context, e *ent.UpdateExclusion) string {
 	if e.Reason != "" {
-		return e.Reason
+		return html.EscapeString(e.Reason)
 	}
 	return i18n.T(ctx, "package_updates.ignored_no_reason", e.PackageName)
 }

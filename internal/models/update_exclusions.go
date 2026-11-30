@@ -136,16 +136,29 @@ func (m *Model) CreateUpdateExclusion(agentID, packageID, packageName, source, r
 }
 
 // DeleteUpdateExclusionsForAgent stops ignoring the updates of a package on a
-// computer. Every rule that applies to it is removed: its own, its
-// organization's and everyone's
-func (m *Model) DeleteUpdateExclusionsForAgent(agentID, packageID string) error {
+// computer. The computer's own rules and its organization's are always removed.
+// Rules that apply to every organization are only removed from the console's
+// global view (allowGlobal), so an organization can't erase a rule another one
+// relies on
+func (m *Model) DeleteUpdateExclusionsForAgent(agentID, packageID string, allowGlobal bool) error {
 	tenantID, err := m.agentTenantID(agentID)
 	if err != nil {
 		return err
 	}
 
+	predicates := []predicate.UpdateExclusion{
+		updateexclusion.HasOwnerWith(agent.ID(agentID)),
+		updateexclusion.HasTenantWith(tenant.ID(tenantID)),
+	}
+	if allowGlobal {
+		predicates = append(predicates, updateexclusion.And(
+			updateexclusion.Not(updateexclusion.HasOwner()),
+			updateexclusion.Not(updateexclusion.HasTenant()),
+		))
+	}
+
 	_, err = m.Client.UpdateExclusion.Delete().
-		Where(updateexclusion.PackageID(packageID), updateExclusionAppliesToAgent(agentID, tenantID)).
+		Where(updateexclusion.PackageID(packageID), updateexclusion.Or(predicates...)).
 		Exec(context.Background())
 	return err
 }
