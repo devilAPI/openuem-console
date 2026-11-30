@@ -482,3 +482,23 @@ failure also fails on a clean checkout).
 - **REST source:** the token is `base64url(HMAC-SHA256(CONSOLE_JWT_KEY, "openuem-winget-source:" + agentID))`. Validate the responses against `documentation/WinGet-1.0.0.yaml` / `WinGet-1.1.0.yaml` from microsoft/winget-cli-restsource with `jsonschema`.
 - **Profiles:** insert a profile and tasks, then send `wingetcfg.profiles` `{"agentID":…}` over NATS with the agent certificate.
 - **EXE test data:** built with `clang`, `llvm-rc` and `lld-link` (see `internal/wingetrepo/testdata/README.md` in the console).
+
+## 9. Ignore software updates of single packages (2026-11-30)
+
+State: implemented on all repos, pushed, **not tested on the VMs yet**. PR body: `handoff/pr/ignore-updates.md`.
+
+Packages whose updates OpenUEM should not deploy can be ignored per computer, per organization or globally, from the computer's Software updates page (ignore dialog with scope and optional reason, greyed rows with an *Ignored* badge, stop ignoring) and the new Deploy > **Ignored updates** tab (list and remove the rules). Ignored packages are skipped by update selected/all, scheduled tasks and queued offline runs, and the dashboard's updates-needed counts. Decision against `winget pin`: pinning is Windows-only, must be fanned out to every machine for the wider scopes, and its state is invisible to the console; the exclusion list can drive pins later if wanted.
+
+New branches (all pushed):
+
+| Repository | Branch | Base | Commit |
+|---|---|---|---|
+| devilAPI/ent | `update-exclusions` | `scheduled-events` | `a359d24` |
+| devilAPI/nats | `ignore-package-updates` | `software-updates` | `2d2103c` |
+| openuem-agent | `feature/ignore-package-updates` | `feature/bulk-software-updates` | 1 commit |
+| openuem-console | `feature/ignore-package-updates` | `feature/bulk-software-updates` | 1 commit (worktree `../console-ignore`) |
+
+- ent: `UpdateExclusion` entity (package id/name/source/reason, optional agent and tenant edges; no edge = everyone). Codegen needs Go 1.26: `GOTOOLCHAIN=go1.26.1 go generate ./...` (Go 1.27's loader breaks entgo v0.14.4 with "package context without types").
+- The console and agent `go.mod` replace directives pin the new ent/nats commits.
+- Console checks: `go build ./...`, `templ generate` (v0.3.1001), `go test ./internal/views/...` pass; `internal/models` `TestUserTestSuite`/`TestSMTPTestSuite` fail exactly as on the base branch (pre-existing). Agent: `go test ./...` and the Windows cross-build pass.
+- Un-ignore on a computer removes every rule that applies there (own, organization's, everyone's), with a confirm; single rules are removed from the Ignored updates tab.

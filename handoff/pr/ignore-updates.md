@@ -1,0 +1,40 @@
+# Ignore software updates of single packages
+
+Related to open-uem/openuem-console#498 (feature request: bulk software updates), builds on the bulk software updates PR.
+
+## Summary
+
+Packages whose updates OpenUEM should not deploy can be ignored, per computer, per organization, or globally:
+
+| Where | What |
+|---|---|
+| Computer > Deploy > **Software updates** | Every package row gets an **Ignore** action: a dialog picks the scope (this computer, this organization or everyone) and an optional reason |
+| Ignored rows | Stay listed, greyed out, unchecked and disabled, with an *Ignored* badge showing the scope and the reason in its tooltip, and a **Stop ignoring** action |
+| Deploy > **Ignored updates** | New tab listing every rule of the organization (and the global rules and its computers' rules) with scope, reason, creation date and a remove action |
+| Update runs | Ignored packages are not updated by *Update selected*, *Update all*, scheduled update tasks, or queued runs for offline computers |
+| Dashboard | The *updates needed* counts ignore the excluded packages |
+
+Decisions taken:
+
+- **OpenUEM-side exclusion, not `winget pin`.** The rules live in the database, are visible and editable in the console, apply to winget, flatpak and Homebrew rows alike, and the scopes (computer/organization/everyone) are just edges. `winget pin` would only work on Windows, would have to be fanned out to every machine (including future ones) for the wider scopes, and its state would be invisible to the console. Pinning the packages on the machines remains a possible later extension: the exclusion list is the natural source to drive it.
+- **Un-ignore on a computer removes every rule that applies there** (its own, its organization's and everyone's), with a confirm dialog. The Deploy > Ignored updates tab manages single rules.
+- A run where every selected package is ignored is refused with a message instead of silently doing nothing.
+
+## How it works
+
+- **ent:** new `UpdateExclusion` entity (branch `update-exclusions` of devilAPI/ent): `package_id`, `package_name`, `source`, `reason`, `created_at`/`updated_at`, with an optional `owner` (agent) edge and an optional `tenant` edge. No edge = the rule applies to every organization, like the global settings.
+- **nats:** `UpdatePackagesRequest` carries `IgnoredPackageIDs` (branch `ignore-package-updates`).
+- **console:** model functions in `internal/models/update_exclusions.go`; handlers and routes for ignore/un-ignore (`/computers/:uuid/deploy/updates/{ignore,unignore}`) and the `/deploy/updateexclusions` page; the per-computer table greys ignored rows out and the update requests carry the ignored ids; the dashboard's `RefreshAvailableUpdates` subtracts them.
+- **agent:** skips ignored packages when it enumerates the available updates itself, filters them defensively from explicit requests, and refuses a run where every selected package is ignored.
+
+## Testing
+
+- [ ] Console: ignore a package on a computer page in each scope, verify the badge, the reason tooltip, the greyed row and the disabled checkbox; un-ignore removes the rules; the Deploy > Ignored updates tab lists and removes rules
+- [ ] Update selected / Update all don't update ignored packages (check the agent's run report)
+- [ ] The dashboard's *updates needed* counts exclude ignored packages
+- [ ] All 7 locales render (a `locales_test.go` now checks that every new key is translated)
+
+## Notes for the PR
+
+- The console and agent branches (`feature/ignore-package-updates` of each fork) sit on top of the bulk software updates branches, so the PRs depend on #499 (console) and open-uem/openuem-agent#216.
+- The ent branch must be contributed to open-uem/ent first (the console pins `github.com/devilAPI/ent` with a `replace` until then).
