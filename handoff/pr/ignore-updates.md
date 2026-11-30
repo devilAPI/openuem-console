@@ -16,6 +16,7 @@ Packages whose updates OpenUEM should not deploy can be ignored, per computer, p
 
 Decisions taken:
 
+- **Global rules are managed in the console's global view:** an organization can't delete an exclusion or library package that applies to every organization (`/admin/updateexclusions`), and un-ignore only removes the computer's and its organization's rules. Free-text reasons and usernames are HTML-escaped before they reach UIkit tooltips (which render titles as HTML).
 - **OpenUEM-side exclusion, not `winget pin`.** The rules live in the database, are visible and editable in the console, apply to winget, flatpak and Homebrew rows alike, and the scopes (computer/organization/everyone) are just edges. `winget pin` would only work on Windows, would have to be fanned out to every machine (including future ones) for the wider scopes, and its state would be invisible to the console. Pinning the packages on the machines remains a possible later extension: the exclusion list is the natural source to drive it.
 - **Un-ignore on a computer removes every rule that applies there** (its own, its organization's and everyone's), with a confirm dialog. The Deploy > Ignored updates tab manages single rules.
 - A run where every selected package is ignored is refused with a message instead of silently doing nothing.
@@ -29,6 +30,7 @@ Decisions taken:
 
 ## Testing
 
+- [x] Tested on the VM lab (2026-11-30): all scopes, badges, tooltips, un-ignore semantics, the global view delete, an XSS payload reason, and an update run where the agent itself skipped the ignored packages ("1 updated, 0 failed of 1 packages")
 - [ ] Console: ignore a package on a computer page in each scope, verify the badge, the reason tooltip, the greyed row and the disabled checkbox; un-ignore removes the rules; the Deploy > Ignored updates tab lists and removes rules
 - [ ] Update selected / Update all don't update ignored packages (check the agent's run report)
 - [ ] The dashboard's *updates needed* counts exclude ignored packages
