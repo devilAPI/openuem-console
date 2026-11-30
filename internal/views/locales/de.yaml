@@ -729,6 +729,7 @@ de:
     unignore: "Nicht mehr ignorieren"
     unignore_confirm: "Die Updates von %s nicht mehr ignorieren? Die Regel dieses Computers und die seiner Organisation werden entfernt. Regeln für alle Organisationen werden in der globalen Ansicht der Konsole verwaltet"
     unignored: "Die Updates von %s werden nicht mehr ignoriert"
+    unignored_global: "Die Updates von %s werden für alle Organisationen ignoriert. Diese Regel wird nur in der globalen Ansicht der Konsole verwaltet"
     no_empty_id: "Die Paket-ID darf nicht leer sein"
     invalid_scope: "Der ausgewählte Geltungsbereich ist ungültig"
     could_not_ignore: "Die Updates des Pakets konnten nicht ignoriert werden: %s"

@@ -729,6 +729,7 @@ pt:
     unignore: "Deixar de ignorar"
     unignore_confirm: "Deixar de ignorar as atualizações de %s? A regra deste computador e a da sua organização são removidas. As regras que se aplicam a todas as organizações são geridas na vista global da consola"
     unignored: "As atualizações de %s já não são ignoradas"
+    unignored_global: "As atualizações de %s são ignoradas para todas as organizações. Essa regra só é gerida na vista global da consola"
     no_empty_id: "O identificador do pacote não pode estar vazio"
     invalid_scope: "O âmbito selecionado não é válido"
     could_not_ignore: "Não foi possível ignorar as atualizações do pacote: %s"

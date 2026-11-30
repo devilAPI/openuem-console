@@ -92,8 +92,15 @@ func (h *Handler) ComputerUnignoreUpdate(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.no_empty_id"), false))
 	}
 
-	if err := h.Model.DeleteUpdateExclusionsForAgent(agentID, packageID, commonInfo.TenantID == "-1"); err != nil {
+	removed, err := h.Model.DeleteUpdateExclusionsForAgent(agentID, packageID, commonInfo.TenantID == "-1")
+	if err != nil {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.could_not_unignore", err.Error()), true))
+	}
+
+	if removed == 0 {
+		// Only a rule that applies to every organization is left: it isn't
+		// removed outside the console's global view
+		return h.renderComputerAvailableUpdates(c, i18n.T(c.Request().Context(), "package_updates.unignored_global", c.FormValue("packageName")))
 	}
 
 	return h.renderComputerAvailableUpdates(c, i18n.T(c.Request().Context(), "package_updates.unignored", c.FormValue("packageName")))

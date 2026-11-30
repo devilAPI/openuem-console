@@ -729,6 +729,7 @@ no:
     unignore: "Slutt å ignorere"
     unignore_confirm: "Slutt å ignorere oppdateringene til %s? Regelen til denne datamaskinen og dens organisasjons fjernes. Regler som gjelder alle organisasjoner håndteres i konsollens globale visning"
     unignored: "Oppdateringene til %s ignoreres ikke lenger"
+    unignored_global: "Oppdateringene til %s ignoreres for alle organisasjoner. Den regelen håndteres kun i konsollens globale visning"
     no_empty_id: "Pakke-ID-en kan ikke være tom"
     invalid_scope: "Det valgte omfanget er ugyldig"
     could_not_ignore: "Kunne ikke ignorere oppdateringene til pakken: %s"

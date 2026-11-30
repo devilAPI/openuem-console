@@ -70,7 +70,7 @@ templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, common
 														type="button"
 														class="text-red-600"
 														title={ i18n.T(ctx, "updateexclusions.remove") }
-														hx-post={ string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions)+"/"+strconv.Itoa(e.ID)+"/delete"))) }
+														hx-post={ exclusionDeleteUrl(commonInfo, strconv.Itoa(e.ID)) }
 														hx-confirm={ i18n.T(ctx, "updateexclusions.confirm_remove", e.PackageName) }
 														hx-target="#main"
 														hx-swap="outerHTML"
@@ -79,7 +79,7 @@ templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, common
 													</button>
 												} else {
 													<span class="uk-text-small uk-text-muted" uk-tooltip={ "title: " + i18n.T(ctx, "updateexclusions.global_only") }>
-														{ i18n.T(ctx, "package_updates.ignore_scope_everyone") }
+														<a class="uk-text-muted" href="/admin/updateexclusions">{ i18n.T(ctx, "package_updates.ignore_scope_everyone") }</a>
 													</span>
 												}
 											</td>
@@ -114,4 +114,13 @@ func canRemoveExclusion(e *ent.UpdateExclusion, commonInfo *partials.CommonInfo)
 		return commonInfo.TenantID == "-1"
 	}
 	return true
+}
+
+// exclusionDeleteUrl is the URL of the remove action. The console's global view
+// is its own route mount, so its deletes can't go through GetNavigationUrl
+func exclusionDeleteUrl(commonInfo *partials.CommonInfo, id string) string {
+	if commonInfo.IsAdmin {
+		return "/admin/updateexclusions/" + id + "/delete"
+	}
+	return string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions)+"/"+id+"/delete")))
 }

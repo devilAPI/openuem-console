@@ -729,6 +729,7 @@ ca:
     unignore: "Deixa d'ignorar"
     unignore_confirm: "Vols deixar d'ignorar les actualitzacions de %s? S'eliminen la regla d'aquest ordinador i la de la seva organització. Les regles que s'apliquen a totes les organitzacions es gestionen a la vista global de la consola"
     unignored: "Les actualitzacions de %s ja no s'ignoren"
+    unignored_global: "Les actualitzacions de %s s'ignoren per a totes les organitzacions. Aquesta regla només es gestiona a la vista global de la consola"
     no_empty_id: "L'identificador del paquet no pot estar buit"
     invalid_scope: "L'àmbit seleccionat no és vàlid"
     could_not_ignore: "No s'han pogut ignorar les actualitzacions del paquet: %s"

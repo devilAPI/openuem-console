@@ -729,6 +729,7 @@ fr:
     unignore: "Ne plus ignorer"
     unignore_confirm: "Ne plus ignorer les mises à jour de %s ? La règle de cet ordinateur et celle de son organisation sont supprimées. Les règles qui s'appliquent à toutes les organisations sont gérées dans la vue globale de la console"
     unignored: "Les mises à jour de %s ne sont plus ignorées"
+    unignored_global: "Les mises à jour de %s sont ignorées pour toutes les organisations. Cette règle n'est gérée que dans la vue globale de la console"
     no_empty_id: "L'identifiant du paquet ne peut pas être vide"
     invalid_scope: "La portée sélectionnée n'est pas valide"
     could_not_ignore: "Impossible d'ignorer les mises à jour du paquet : %s"

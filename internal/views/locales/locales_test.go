@@ -32,6 +32,7 @@ func TestBundlesLoad(t *testing.T) {
 		"package_updates.unignore",
 		"package_updates.unignore_confirm",
 		"package_updates.unignored",
+		"package_updates.unignored_global",
 		"package_updates.no_empty_id",
 		"package_updates.input_too_long",
 		"package_updates.invalid_scope",

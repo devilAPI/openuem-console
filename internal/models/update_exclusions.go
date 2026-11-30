@@ -139,11 +139,11 @@ func (m *Model) CreateUpdateExclusion(agentID, packageID, packageName, source, r
 // computer. The computer's own rules and its organization's are always removed.
 // Rules that apply to every organization are only removed from the console's
 // global view (allowGlobal), so an organization can't erase a rule another one
-// relies on
-func (m *Model) DeleteUpdateExclusionsForAgent(agentID, packageID string, allowGlobal bool) error {
+// relies on. It returns how many rules were removed
+func (m *Model) DeleteUpdateExclusionsForAgent(agentID, packageID string, allowGlobal bool) (int, error) {
 	tenantID, err := m.agentTenantID(agentID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	predicates := []predicate.UpdateExclusion{
@@ -157,10 +157,10 @@ func (m *Model) DeleteUpdateExclusionsForAgent(agentID, packageID string, allowG
 		))
 	}
 
-	_, err = m.Client.UpdateExclusion.Delete().
+	n, err := m.Client.UpdateExclusion.Delete().
 		Where(updateexclusion.PackageID(packageID), updateexclusion.Or(predicates...)).
 		Exec(context.Background())
-	return err
+	return n, err
 }
 
 // GetUpdateExclusions returns the update exclusions an organization can manage:
