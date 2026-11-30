@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"github.com/invopop/ctxi18n/i18n"
 	"github.com/labstack/echo/v4"
 	"github.com/open-uem/ent"
 	openuem_nats "github.com/open-uem/nats"
 	"github.com/open-uem/openuem-console/internal/models"
 	"github.com/open-uem/openuem-console/internal/views/partials"
+	"html"
 	"strings"
 )
 
@@ -169,8 +169,12 @@ templ availableUpdatesTable(agentId string, updates []openuem_nats.AvailableUpda
 								type="checkbox"
 								name="packages"
 								value={ updateJSON(row.Update) }
-								checked
-								disabled={ row.Exclusion != nil }
+								if row.Exclusion == nil {
+									checked
+								}
+								if row.Exclusion != nil {
+									disabled
+								}
 								_="on change
 									if (<input[name='packages']:checked/>).length > 0 then
 										remove @disabled from #update-selected
