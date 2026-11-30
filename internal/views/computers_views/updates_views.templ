@@ -74,7 +74,9 @@ templ updatesSpinner() {
 
 templ AvailableUpdates(agentId string, response *openuem_nats.AvailableUpdatesResponse, ignored map[string]*ent.UpdateExclusion, successMessage string, commonInfo *partials.CommonInfo) {
 	<div id="available-updates" class="flex flex-col gap-4">
-		@partials.SuccessMessage(successMessage)
+		<div id="updates-message">
+			@partials.SuccessMessage(successMessage)
+		</div>
 		if response.LastRun.Running() {
 			<div
 				class="flex flex-col gap-4"
@@ -162,75 +164,7 @@ templ availableUpdatesTable(agentId string, updates []openuem_nats.AvailableUpda
 			</thead>
 			<tbody>
 				for _, row := range updateRows(updates, ignored) {
-					<tr class={ templ.KV("uk-text-muted", row.Exclusion != nil) }>
-						<td class="!align-middle">
-							<input
-								class="uk-checkbox"
-								type="checkbox"
-								name="packages"
-								value={ updateJSON(row.Update) }
-								if row.Exclusion == nil {
-									checked
-								}
-								if row.Exclusion != nil {
-									disabled
-								}
-								_="on change
-									if (<input[name='packages']:checked/>).length > 0 then
-										remove @disabled from #update-selected
-									else
-										add @disabled to #update-selected
-									end
-								end"
-							/>
-						</td>
-						<td class="!align-middle">
-							<div class="flex flex-col">
-								<span>{ row.Update.PackageName }</span>
-								<span class="uk-text-small uk-text-muted">{ row.Update.PackageId }</span>
-							</div>
-						</td>
-						<td class="!align-middle">{ row.Update.InstalledVersion }</td>
-						<td class="!align-middle">{ row.Update.AvailableVersion }</td>
-						<td class="!align-middle">{ row.Update.Source }</td>
-						<td class="!align-middle">
-							<div class="flex flex-col gap-1">
-								@updateScope(row.Update)
-								if row.Exclusion != nil {
-									<span class="uk-badge" uk-tooltip={ "title: " + ignoredTooltip(ctx, row.Exclusion) }>
-										{ i18n.T(ctx, "package_updates.ignored_badge") } · { i18n.T(ctx, exclusionScopeKey(row.Exclusion)) }
-									</span>
-								}
-							</div>
-						</td>
-						<td class="!align-middle">
-							if row.Exclusion != nil {
-								<form
-									class="inline"
-									hx-post={ string(templ.URL(partials.GetNavigationUrl(commonInfo, fmt.Sprintf("/computers/%s/deploy/updates/unignore", agentId)))) }
-									hx-target="#available-updates"
-									hx-swap="outerHTML"
-									hx-confirm={ i18n.T(ctx, "package_updates.unignore_confirm", row.Update.PackageName) }
-								>
-									<input type="hidden" name="packageId" value={ row.Update.PackageId }/>
-									<input type="hidden" name="packageName" value={ row.Update.PackageName }/>
-									<button type="submit" class="uk-button uk-button-default uk-button-small">
-										<uk-icon hx-history="false" icon="eye" custom-class="h-4 w-4 mr-2" uk-cloack></uk-icon>
-										{ i18n.T(ctx, "package_updates.unignore") }
-									</button>
-								</form>
-							} else {
-								<a
-									class="uk-button uk-button-default uk-button-small"
-									href={ templ.URL(fmt.Sprintf("#ignore-update-%d", row.Index)) }
-									uk-toggle
-								>
-									<uk-icon hx-history="false" icon="eye-off" custom-class="h-4 w-4 mr-2" uk-cloack></uk-icon>
-									{ i18n.T(ctx, "package_updates.ignore") }
-								</a>
-							}
-						</td>
-					</tr>
+					@updateRowTr(agentId, row.Index, row.Update, row.Exclusion, false, commonInfo)
 				}
 			</tbody>
 		</table>
@@ -244,11 +178,105 @@ templ availableUpdatesTable(agentId string, updates []openuem_nats.AvailableUpda
 			</button>
 		</div>
 	</form>
+	// The modals of every update stay in the page, also of the ignored ones: the
+	// row that a swap replaces links to its modal, and the row of an un-ignored
+	// update needs its modal back without a re-render of the whole list
 	for i, u := range updates {
-		if _, isIgnored := ignored[u.PackageId]; !isIgnored {
-			@ignoreUpdateModal(agentId, i, u, commonInfo)
-		}
+		@ignoreUpdateModal(agentId, i, u, commonInfo)
 	}
+}
+
+// updateRowTr is one row of the table. Ignoring or un-ignoring a package swaps
+// only its row out of band, without asking the agent for its updates again:
+// the form posts the row's update as JSON with its index, and the response
+// carries the row with oob set
+templ updateRowTr(agentId string, index int, u openuem_nats.AvailableUpdate, exclusion *ent.UpdateExclusion, oob bool, commonInfo *partials.CommonInfo) {
+	<tr
+		id={ fmt.Sprintf("update-row-%d", index) }
+		class={ templ.KV("uk-text-muted", exclusion != nil) }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<td class="!align-middle">
+			<input
+				class="uk-checkbox"
+				type="checkbox"
+				name="packages"
+				value={ updateJSON(u) }
+				if exclusion == nil {
+					checked
+				}
+				if exclusion != nil {
+					disabled
+				}
+				_="on change
+					if (<input[name='packages']:checked/>).length > 0 then
+						remove @disabled from #update-selected
+					else
+						add @disabled to #update-selected
+					end
+				end"
+			/>
+		</td>
+		<td class="!align-middle">
+			<div class="flex flex-col">
+				<span>{ u.PackageName }</span>
+				<span class="uk-text-small uk-text-muted">{ u.PackageId }</span>
+			</div>
+		</td>
+		<td class="!align-middle">{ u.InstalledVersion }</td>
+		<td class="!align-middle">{ u.AvailableVersion }</td>
+		<td class="!align-middle">{ u.Source }</td>
+		<td class="!align-middle">
+			<div class="flex flex-col gap-1">
+				@updateScope(u)
+				if exclusion != nil {
+					<span class="uk-badge" uk-tooltip={ "title: " + ignoredTooltip(ctx, exclusion) }>
+						{ i18n.T(ctx, "package_updates.ignored_badge") } · { i18n.T(ctx, exclusionScopeKey(exclusion)) }
+					</span>
+				}
+			</div>
+		</td>
+		<td class="!align-middle">
+			if exclusion != nil {
+				<form
+					class="inline"
+					hx-post={ string(templ.URL(partials.GetNavigationUrl(commonInfo, fmt.Sprintf("/computers/%s/deploy/updates/unignore", agentId)))) }
+					hx-target="#updates-message"
+					hx-swap="innerHTML"
+					hx-disabled-elt="find button"
+					hx-confirm={ i18n.T(ctx, "package_updates.unignore_confirm", u.PackageName) }
+				>
+					<input type="hidden" name="packageId" value={ u.PackageId }/>
+					<input type="hidden" name="packageName" value={ u.PackageName }/>
+					<input type="hidden" name="index" value={ fmt.Sprintf("%d", index) }/>
+					<input type="hidden" name="update" value={ updateJSON(u) }/>
+					<button type="submit" class="uk-button uk-button-default uk-button-small">
+						<uk-icon hx-history="false" icon="eye" custom-class="h-4 w-4 mr-2" uk-cloack></uk-icon>
+						{ i18n.T(ctx, "package_updates.unignore") }
+					</button>
+				</form>
+			} else {
+				<a
+					class="uk-button uk-button-default uk-button-small"
+					href={ templ.URL(fmt.Sprintf("#ignore-update-%d", index)) }
+					uk-toggle
+				>
+					<uk-icon hx-history="false" icon="eye-off" custom-class="h-4 w-4 mr-2" uk-cloack></uk-icon>
+					{ i18n.T(ctx, "package_updates.ignore") }
+				</a>
+			}
+		</td>
+	</tr>
+}
+
+// UpdateExclusionResult is the answer of an ignore or un-ignore request: the
+// confirmation message (the target of the request) and the row of the package,
+// swapped out of band
+templ UpdateExclusionResult(message string, agentId string, index int, u openuem_nats.AvailableUpdate, exclusion *ent.UpdateExclusion, commonInfo *partials.CommonInfo) {
+	@partials.SuccessMessage(message)
+	@updateRowTr(agentId, index, u, exclusion, true, commonInfo)
 }
 
 templ ignoreUpdateModal(agentId string, index int, u openuem_nats.AvailableUpdate, commonInfo *partials.CommonInfo) {
@@ -261,14 +289,17 @@ templ ignoreUpdateModal(agentId string, index int, u openuem_nats.AvailableUpdat
 				<form
 					class="flex flex-col gap-4"
 					hx-post={ string(templ.URL(partials.GetNavigationUrl(commonInfo, fmt.Sprintf("/computers/%s/deploy/updates/ignore", agentId)))) }
-					hx-target="#available-updates"
-					hx-swap="outerHTML"
+					hx-target="#updates-message"
+					hx-swap="innerHTML"
+					hx-disabled-elt="find button"
 				>
 					<input type="hidden" name="packageId" value={ u.PackageId }/>
 					<input type="hidden" name="packageName" value={ u.PackageName }/>
 					<input type="hidden" name="source" value={ u.Source }/>
+					<input type="hidden" name="index" value={ fmt.Sprintf("%d", index) }/>
+					<input type="hidden" name="update" value={ updateJSON(u) }/>
 					<div class="flex flex-col gap-2">
-						<label class="uk-form-label" for={ fmt.Sprintf("ignore-scope-%d", index) }>{ i18n.T(ctx, "package_updates.ignore_scope") }</label>
+						<label class="uk-form-label dark:text-white" for={ fmt.Sprintf("ignore-scope-%d", index) }>{ i18n.T(ctx, "package_updates.ignore_scope") }</label>
 						<select class="uk-select" id={ fmt.Sprintf("ignore-scope-%d", index) } name="scope">
 							<option value={ models.UpdateExclusionScopeComputer } selected>{ i18n.T(ctx, "package_updates.ignore_scope_computer") }</option>
 							<option value={ models.UpdateExclusionScopeOrganization }>{ i18n.T(ctx, "package_updates.ignore_scope_organization") }</option>
@@ -276,11 +307,15 @@ templ ignoreUpdateModal(agentId string, index int, u openuem_nats.AvailableUpdat
 						</select>
 					</div>
 					<div class="flex flex-col gap-2">
-						<label class="uk-form-label" for={ fmt.Sprintf("ignore-reason-%d", index) }>{ i18n.T(ctx, "package_updates.ignore_reason") }</label>
+						<label class="uk-form-label dark:text-white" for={ fmt.Sprintf("ignore-reason-%d", index) }>{ i18n.T(ctx, "package_updates.ignore_reason") }</label>
 						<input type="text" class="uk-input" id={ fmt.Sprintf("ignore-reason-%d", index) } name="reason" maxlength="256" placeholder={ i18n.T(ctx, "package_updates.ignore_reason_placeholder") }/>
 					</div>
 					<div class="flex items-center gap-4">
-						<button type="submit" class="uk-button uk-button-primary">
+						<button
+							type="submit"
+							class="uk-button uk-button-primary"
+							_={ fmt.Sprintf("on click call UIkit.modal(#ignore-update-%d).hide()", index) }
+						>
 							<uk-icon hx-history="false" icon="eye-off" custom-class="h-5 w-5 mr-2" uk-cloack></uk-icon>
 							{ i18n.T(ctx, "package_updates.ignore_confirm") }
 						</button>

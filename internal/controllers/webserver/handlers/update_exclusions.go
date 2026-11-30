@@ -1,11 +1,16 @@
 package handlers
 
 import (
+	"encoding/json"
+	"errors"
 	"strconv"
 
 	"github.com/invopop/ctxi18n/i18n"
 	"github.com/labstack/echo/v4"
+	"github.com/open-uem/ent"
+	openuem_nats "github.com/open-uem/nats"
 	"github.com/open-uem/openuem-console/internal/models"
+	"github.com/open-uem/openuem-console/internal/views/computers_views"
 	"github.com/open-uem/openuem-console/internal/views/deploy_views"
 	"github.com/open-uem/openuem-console/internal/views/partials"
 )
@@ -65,7 +70,65 @@ func (h *Handler) ComputerIgnoreUpdate(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.could_not_ignore", err.Error()), true))
 	}
 
-	return h.renderComputerAvailableUpdates(c, i18n.T(c.Request().Context(), "package_updates.ignored", c.FormValue("packageName")))
+	// The answer swaps only the row of the package: asking the agent for its
+	// updates again, like a re-render of the list does, would take as long as
+	// the page took to show them (the agent runs the package manager)
+	message := i18n.T(c.Request().Context(), "package_updates.ignored", packageName)
+	if row, index, err := rowFromRequest(c); err == nil {
+		exclusion, err := h.exclusionForPackage(agentID, packageID)
+		if err != nil {
+			return RenderError(c, partials.ErrorMessage(err.Error(), true))
+		}
+		return RenderView(c, computers_views.UpdateExclusionResult(message, agentID, index, *row, exclusion, commonInfo))
+	}
+	return h.renderComputerAvailableUpdates(c, message)
+}
+
+// rowFromRequest returns the update of the row the request was sent from. The
+// form posts it as JSON with its index in the list, so the row can be swapped
+// in the answer without asking the agent for its updates again
+func rowFromRequest(c echo.Context) (*openuem_nats.AvailableUpdate, int, error) {
+	data := c.FormValue("update")
+	if data == "" {
+		return nil, 0, errors.New("no update in the request")
+	}
+	row := openuem_nats.AvailableUpdate{}
+	if err := json.Unmarshal([]byte(data), &row); err != nil {
+		return nil, 0, err
+	}
+	index, err := strconv.Atoi(c.FormValue("index"))
+	if err != nil || index < 0 {
+		return nil, 0, errors.New("invalid row index")
+	}
+	return &row, index, nil
+}
+
+// exclusionForPackage returns the exclusion that ignores the package on the
+// computer, if any. The most specific one wins: the computer's own rule over
+// its organization's over everyone's
+func (h *Handler) exclusionForPackage(agentID, packageID string) (*ent.UpdateExclusion, error) {
+	exclusions, err := h.Model.GetUpdateExclusionsForAgent(agentID)
+	if err != nil {
+		return nil, err
+	}
+	var organization, everyone *ent.UpdateExclusion
+	for _, e := range exclusions {
+		if e.PackageID != packageID {
+			continue
+		}
+		switch {
+		case e.Edges.Owner != nil:
+			return e, nil
+		case e.Edges.Tenant != nil:
+			organization = e
+		default:
+			everyone = e
+		}
+	}
+	if organization != nil {
+		return organization, nil
+	}
+	return everyone, nil
 }
 
 // ComputerUnignoreUpdate stops ignoring the updates of a package on a computer.
@@ -97,13 +160,21 @@ func (h *Handler) ComputerUnignoreUpdate(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.could_not_unignore", err.Error()), true))
 	}
 
+	// The answer swaps only the row of the package, like the ignore request
+	message := i18n.T(c.Request().Context(), "package_updates.unignored", c.FormValue("packageName"))
 	if removed == 0 {
 		// Only a rule that applies to every organization is left: it isn't
 		// removed outside the console's global view
-		return h.renderComputerAvailableUpdates(c, i18n.T(c.Request().Context(), "package_updates.unignored_global", c.FormValue("packageName")))
+		message = i18n.T(c.Request().Context(), "package_updates.unignored_global", c.FormValue("packageName"))
 	}
-
-	return h.renderComputerAvailableUpdates(c, i18n.T(c.Request().Context(), "package_updates.unignored", c.FormValue("packageName")))
+	if row, index, err := rowFromRequest(c); err == nil {
+		exclusion, err := h.exclusionForPackage(agentID, packageID)
+		if err != nil {
+			return RenderError(c, partials.ErrorMessage(err.Error(), true))
+		}
+		return RenderView(c, computers_views.UpdateExclusionResult(message, agentID, index, *row, exclusion, commonInfo))
+	}
+	return h.renderComputerAvailableUpdates(c, message)
 }
 
 // DeployUpdateExclusions shows the updates that are ignored on the computers of
