@@ -148,3 +148,32 @@ func TestEditExclusionModalRender(t *testing.T) {
 		t.Error("the edit modal has a computer select without candidates")
 	}
 }
+
+// TestEditExclusionModalEscaping checks that hostile free text can't inject
+// markup through the modal
+func TestEditExclusionModalEscaping(t *testing.T) {
+	if err := ctxi18n.LoadWithDefault(locales.Content, "en"); err != nil {
+		t.Fatalf("could not load the locale bundles: %v", err)
+	}
+	ctx, err := ctxi18n.WithLocale(context.Background(), "en")
+	if err != nil {
+		t.Fatalf("could not use the en locale: %v", err)
+	}
+
+	rule := computerRule(1, "pkg", `"><script>alert(1)</script>`, "agent-1", "PC 1")
+	candidates := []*ent.Agent{{ID: `"><img onerror=alert(2) src=x>`, Nickname: `<script>alert(3)</script>`}}
+
+	var buf bytes.Buffer
+	if err := editExclusionModal(rule, candidates, &partials.CommonInfo{TenantID: "7", SiteID: "-1"}).Render(ctx, &buf); err != nil {
+		t.Fatalf("could not render the edit modal: %v", err)
+	}
+	html := buf.String()
+
+	// templ escapes the attribute values and the element text
+	if strings.Contains(html, "<script>alert(1)") || strings.Contains(html, "<script>alert(3)") || strings.Contains(html, "<img onerror") {
+		t.Error("the modal renders hostile free text unescaped")
+	}
+	if !strings.Contains(html, `value="&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;`) {
+		t.Error("the reason is not escaped in the input value")
+	}
+}

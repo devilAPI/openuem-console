@@ -312,14 +312,17 @@ func (h *Handler) DeployUpdateExclusionEdit(c echo.Context) error {
 	// The rule can be added to more computers, which must belong to the current
 	// organization and site. Rules that apply to an organization or to everyone
 	// cover every computer already, so only a computer's rule is extended. The
-	// uk-select of the form submits the selected computers as agentIds[]
+	// uk-select of the form submits the selected computers as agentIds[], and
+	// the ids are deduplicated so a request can't repeat the work of one
 	params, err := c.FormParams()
 	if err != nil {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_edit", err.Error()), true))
 	}
 	agentIDs := []string{}
+	seen := map[string]bool{}
 	for _, agentID := range params["agentIds[]"] {
-		if agentID != "" {
+		if agentID != "" && !seen[agentID] {
+			seen[agentID] = true
 			agentIDs = append(agentIDs, agentID)
 		}
 	}
