@@ -11,7 +11,7 @@ Packages whose updates OpenUEM should not deploy can be ignored, per computer, p
 | Computer > Deploy > **Software updates** | Every package row gets an **Ignore** action: a dialog picks the scope (this computer, this organization or everyone) and an optional reason |
 | Ignored rows | Stay listed, greyed out, unchecked and disabled, with an *Ignored* badge showing the scope and the reason in its tooltip, and a **Stop ignoring** action |
 | Deploy > **Ignored updates** | New tab listing every rule of the organization (and the global rules and its computers' rules) with scope, reason, creation date and a remove action |
-| Deploy > Ignored updates > **Edit** | Every rule gets an edit action: a dialog changes the reason (an empty reason clears the note) and, for a computer's rule, adds the same rule to more computers of the organization with a searchable multi-select. New rules for other computers get the edited reason. Rules of the current view only, like the remove action |
+| Deploy > Ignored updates > **Edit** | Every rule gets an edit action: its dialog is fetched on demand (the page doesn't embed a computer list per rule) and changes the reason (an empty reason clears the note) and, for a computer's rule, adds the same rule to more computers of the organization with a searchable multi-select. New rules for other computers get the edited reason. Rules of the current view only, like the remove action |
 | Update runs | Ignored packages are not updated by *Update selected*, *Update all*, scheduled update tasks, or queued runs for offline computers |
 | Dashboard | The *updates needed* counts ignore the excluded packages |
 
@@ -35,10 +35,18 @@ Decisions taken:
 - [x] Automated: the exclusion model functions are tested against a database (scopes, idempotency, the rules an agent and a view see, un-ignore with and without the global view, reason update and clear, adding a rule to more computers); the ignored badge picks the most specific rule; the queued update requests are refused without a run (malformed, too old, ignored-only, already running); all 7 locales load and every key resolves (the test fails on missing keys); the agent suites pass with the race detector
 - [x] Automated: the agent keeps its Windows log across service restarts (append with rotation) and logs when it finds an update run that was interrupted by an agent restart, with its start time and progress
 - [ ] Console: ignore a package on a computer page in each scope, verify the badge, the reason tooltip, the greyed row and the disabled checkbox; un-ignore removes the rules; the Deploy > Ignored updates tab lists and removes rules
-- [ ] Console: edit a rule in the Deploy > Ignored updates tab: change the reason, clear it, and add a computer's rule to more computers (the new rules show up as separate *This computer* rules with the edited reason; a reason bound to 256 characters; rules that apply to every organization are only editable in the console's global view)
+- [ ] Console: edit a rule in the Deploy > Ignored updates tab: change the reason, clear it, and add a computer's rule to more computers (the new rules show up as separate *This computer* rules with the edited reason; a reason bound to 255 characters; the edit dialog opens by fetching it on demand; rules that apply to every organization are only editable in the console's global view)
 - [ ] Update selected / Update all don't update ignored packages (check the agent's run report)
 - [ ] The dashboard's *updates needed* counts exclude ignored packages
 - [ ] All 7 locales render (a `locales_test.go` now checks that every new key is translated)
+- [x] Adversarial production-readiness review (independent reviewer agent, 2026-12-01): **PASS - production ready** after console commit `2fd5b5d`, which made the edit dialog a fetch-on-demand partial (the page had embedded one dialog per rule, each with an `<option>` per computer of the organization) and lowered the free-text limits to the schema's varchar(255). Routes, authz (every new route behind `IsAuthenticated`, tenant/site checks server-side), escaping (templ auto-escaping plus `html.EscapeString` into UIkit tooltips), the agent's skip logic on all three scopes and both update paths, the winget source pinning and the log rotation were all verified.
+
+Accepted, non-blocking findings (reviewer-confirmed):
+
+- Scheduled-event deploys don't set `Repository` (pre-existing behavior): a scheduled install/update/uninstall of a library package searches every winget source, so it can fail where interactive deploys succeed if the community source misbehaves under SYSTEM. Align the field later.
+- The winget source token key is derived from the JWT key, so upgrading the console rotates every agent's token: already-registered source URLs 401 until re-registration (the 30-minute job or a manual register self-heals). **Rollout note:** run the library registration after upgrading.
+- Queued update requests snapshot `IgnoredPackageIDs` at queue time, so a rule created while a computer is offline applies from its next run, not the queued one.
+- The agent's log rotation is checked at startup only: growth within a very long session is unbounded (bounded across restarts).
 
 ## Notes for the PR
 
