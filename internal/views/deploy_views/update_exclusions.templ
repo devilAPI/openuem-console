@@ -1,16 +1,15 @@
 package deploy_views
 
 import (
-	"fmt"
+	"strconv"
 
 	"github.com/invopop/ctxi18n/i18n"
 	"github.com/labstack/echo/v4"
 	"github.com/open-uem/ent"
 	"github.com/open-uem/openuem-console/internal/views/partials"
-	"strconv"
 )
 
-templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, agents []*ent.Agent, successMessage string, commonInfo *partials.CommonInfo) {
+templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, successMessage string, commonInfo *partials.CommonInfo) {
 	<title>OpenUEM | { i18n.T(ctx, "Deploy") } | { i18n.T(ctx, actionTitle(TabUpdateExclusions)) } </title>
 	@partials.Header(c, []partials.Breadcrumb{{Title: i18n.T(ctx, "Deploy"), Url: string(templ.URL(partials.GetNavigationUrl(commonInfo, "/deploy")))}, {Title: i18n.T(ctx, actionTitle(TabUpdateExclusions)), Url: string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions))))}}, commonInfo)
 	<main class="grid flex-1 items-start gap-4 p-4 sm:px-6 sm:py-0 md:gap-8">
@@ -69,15 +68,17 @@ templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, agents
 											<td class="!align-middle">
 												if canManageExclusion(e, commonInfo) {
 													<div class="flex items-center gap-2">
-														<a
+														<button
+															type="button"
 															class="uk-button uk-button-default uk-button-small"
 															title={ i18n.T(ctx, "updateexclusions.edit") }
-															href={ templ.URL(fmt.Sprintf("#edit-exclusion-%d", e.ID)) }
-															uk-toggle
+															hx-get={ exclusionEditFormUrl(commonInfo, strconv.Itoa(e.ID)) }
+															hx-target="#update-exclusion-edit-slot"
+															hx-swap="innerHTML"
 														>
 															<uk-icon hx-history="false" icon="pencil" custom-class="h-4 w-4" uk-cloack></uk-icon>
 															{ i18n.T(ctx, "updateexclusions.edit") }
-														</a>
+														</button>
 														<button
 															type="button"
 															class="text-red-600"
@@ -106,19 +107,16 @@ templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, agents
 			</div>
 		</div>
 	</main>
-	// The modal of every rule stays in the page, like the ignore modals of a
-	// computer's software updates page
-	for _, e := range exclusions {
-		if canManageExclusion(e, commonInfo) {
-			@editExclusionModal(e, exclusionCandidates(e, agents, exclusions), commonInfo)
-		}
-	}
+	// The edit dialog of a rule is fetched into this slot when the rule's edit
+	// button is used, so the page doesn't carry a computer list per rule
+	<div id="update-exclusion-edit-slot"></div>
 }
 
-// editExclusionModal is the dialog of the edit action of a rule: the reason can
-// be changed and a computer's rule can be added to more computers
-templ editExclusionModal(e *ent.UpdateExclusion, candidates []*ent.Agent, commonInfo *partials.CommonInfo) {
-	<div id={ fmt.Sprintf("edit-exclusion-%d", e.ID) } uk-modal>
+// UpdateExclusionEditForm is the edit dialog of a rule, fetched when the edit
+// button of the rule is used: the reason can be changed and a computer's rule
+// can be added to more computers. The dialog opens itself once fetched
+templ UpdateExclusionEditForm(e *ent.UpdateExclusion, candidates []*ent.Agent, commonInfo *partials.CommonInfo) {
+	<div id="update-exclusion-edit-modal" uk-modal _="on load call UIkit.modal(#update-exclusion-edit-modal).show()">
 		<div class="uk-margin-auto-vertical uk-modal-dialog">
 			<button class="uk-modal-close-default dark:text-white" type="button" uk-close></button>
 			<div class="uk-modal-body flex flex-col gap-4">
@@ -132,14 +130,14 @@ templ editExclusionModal(e *ent.UpdateExclusion, candidates []*ent.Agent, common
 					hx-disabled-elt="find button"
 				>
 					<div class="flex flex-col gap-2">
-						<label class="uk-form-label dark:text-white" for={ fmt.Sprintf("edit-exclusion-reason-%d", e.ID) }>{ i18n.T(ctx, "package_updates.ignore_reason") }</label>
-						<input type="text" class="uk-input" id={ fmt.Sprintf("edit-exclusion-reason-%d", e.ID) } name="reason" maxlength="256" placeholder={ i18n.T(ctx, "package_updates.ignore_reason_placeholder") } value={ e.Reason }/>
+						<label class="uk-form-label dark:text-white" for="edit-exclusion-reason">{ i18n.T(ctx, "package_updates.ignore_reason") }</label>
+						<input type="text" class="uk-input" id="edit-exclusion-reason" name="reason" maxlength="255" placeholder={ i18n.T(ctx, "package_updates.ignore_reason_placeholder") } value={ e.Reason }/>
 					</div>
 					if e.Edges.Owner != nil {
 						if len(candidates) > 0 {
 							<div class="flex flex-col gap-2">
-								<label class="uk-form-label dark:text-white" for={ fmt.Sprintf("edit-exclusion-agents-%d", e.ID) }>{ i18n.T(ctx, "updateexclusions.add_to_computers") }</label>
-								<uk-select id={ fmt.Sprintf("edit-exclusion-agents-%d", e.ID) } name="agentIds" multiple searchable placeholder={ i18n.T(ctx, "updateexclusions.select_computers") } uk-cloak>
+								<label class="uk-form-label dark:text-white" for="edit-exclusion-agents">{ i18n.T(ctx, "updateexclusions.add_to_computers") }</label>
+								<uk-select id="edit-exclusion-agents" name="agentIds" multiple searchable placeholder={ i18n.T(ctx, "updateexclusions.select_computers") } uk-cloak>
 									for _, a := range candidates {
 										<option value={ a.ID }>{ a.Nickname }</option>
 									}
@@ -154,7 +152,7 @@ templ editExclusionModal(e *ent.UpdateExclusion, candidates []*ent.Agent, common
 						<button
 							type="submit"
 							class="uk-button uk-button-primary"
-							_={ fmt.Sprintf("on click call UIkit.modal(#edit-exclusion-%d).hide()", e.ID) }
+							_="on click call UIkit.modal(#update-exclusion-edit-modal).hide()"
 						>
 							<uk-icon hx-history="false" icon="check" custom-class="h-5 w-5 mr-2" uk-cloack></uk-icon>
 							{ i18n.T(ctx, "updateexclusions.edit_confirm") }
@@ -188,11 +186,11 @@ func canManageExclusion(e *ent.UpdateExclusion, commonInfo *partials.CommonInfo)
 	return true
 }
 
-// exclusionCandidates returns the computers an edited rule could be added to:
+// ExclusionCandidates returns the computers an edited rule could be added to:
 // the computers of the organization that don't ignore the updates of the same
 // package yet. A rule that applies to an organization or to everyone covers
 // every computer already
-func exclusionCandidates(e *ent.UpdateExclusion, agents []*ent.Agent, exclusions []*ent.UpdateExclusion) []*ent.Agent {
+func ExclusionCandidates(e *ent.UpdateExclusion, agents []*ent.Agent, exclusions []*ent.UpdateExclusion) []*ent.Agent {
 	if e.Edges.Owner == nil {
 		return nil
 	}
@@ -235,4 +233,13 @@ func exclusionEditUrl(commonInfo *partials.CommonInfo, id string) string {
 		return "/admin/updateexclusions/" + id + "/edit"
 	}
 	return string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions)+"/"+id+"/edit")))
+}
+
+// exclusionEditFormUrl is the URL of the edit dialog of a rule, which the page
+// fetches when the rule's edit button is used
+func exclusionEditFormUrl(commonInfo *partials.CommonInfo, id string) string {
+	if commonInfo.IsAdmin {
+		return "/admin/updateexclusions/" + id + "/editform"
+	}
+	return string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions)+"/"+id+"/editform")))
 }

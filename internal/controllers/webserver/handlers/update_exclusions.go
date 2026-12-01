@@ -18,10 +18,11 @@ import (
 
 // Server-side limits of the exclusion fields. The form suggests the same ones,
 // but the values are stored and shown to every console user, so they can't be
-// sent unbounded
+// sent unbounded. The text limits match the varchar(255) columns of the ent
+// schema, so a value that passes can't fail the insert
 const (
-	maxExclusionPackageIDLength = 256
-	maxExclusionTextLength      = 256
+	maxExclusionPackageIDLength = 255
+	maxExclusionTextLength      = 255
 	maxExclusionSourceLength    = 64
 )
 
@@ -179,18 +180,64 @@ func (h *Handler) DeployUpdateExclusions(c echo.Context, successMessage string) 
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_list", err.Error()), true))
 	}
 
-	// The computers an edited rule could be added to. The console's global view
-	// only manages the rules that apply to every organization, which cover
-	// every computer already
+	return RenderView(c, deploy_views.DeployIndex("| Deploy", deploy_views.UpdateExclusions(c, exclusions, successMessage, commonInfo), commonInfo))
+}
+
+// DeployUpdateExclusionEditForm renders the edit dialog of a rule on demand:
+// the page has one slot, and the dialog is fetched when a rule's edit button is
+// used, so the page doesn't grow with the rules times the computers of the
+// organization
+func (h *Handler) DeployUpdateExclusionEditForm(c echo.Context) error {
+	commonInfo, err := h.GetCommonInfo(c)
+	if err != nil {
+		return err
+	}
+
+	tenantID, err := strconv.Atoi(commonInfo.TenantID)
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "tenants.could_not_convert_to_int", err.Error()), true))
+	}
+
+	// The exclusion must be one this organization can manage, like the edit
+	// action: its own rules, its computers' rules and the rules that apply to
+	// every organization (which only the console's global view may edit)
+	exclusions, err := h.Model.GetUpdateExclusions(tenantID)
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_list", err.Error()), true))
+	}
+
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "tenants.could_not_convert_to_int", err.Error()), false))
+	}
+
+	var exclusion *ent.UpdateExclusion
+	for _, e := range exclusions {
+		if e.ID != id {
+			continue
+		}
+		if tenantID != -1 && e.Edges.Owner == nil && e.Edges.Tenant == nil {
+			break
+		}
+		exclusion = e
+		break
+	}
+	if exclusion == nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.not_found"), false))
+	}
+
+	// The computers the rule could be added to, only for a computer's rule in an
+	// organization view: an organization or everyone rule covers every computer
+	// already, and the console's global view manages the everyone rules only
 	var agents []*ent.Agent
-	if tenantID != -1 {
+	if exclusion.Edges.Owner != nil && tenantID != -1 {
 		agents, err = h.Model.GetAllAgents(filters.AgentFilter{}, commonInfo)
 		if err != nil {
 			return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_list", err.Error()), true))
 		}
 	}
 
-	return RenderView(c, deploy_views.DeployIndex("| Deploy", deploy_views.UpdateExclusions(c, exclusions, agents, successMessage, commonInfo), commonInfo))
+	return RenderView(c, deploy_views.UpdateExclusionEditForm(exclusion, deploy_views.ExclusionCandidates(exclusion, agents, exclusions), commonInfo))
 }
 
 // DeployUpdateExclusionDelete removes an ignored update rule

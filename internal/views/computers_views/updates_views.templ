@@ -311,7 +311,7 @@ templ ignoreUpdateModal(agentId string, index int, u openuem_nats.AvailableUpdat
 					</div>
 					<div class="flex flex-col gap-2">
 						<label class="uk-form-label dark:text-white" for={ fmt.Sprintf("ignore-reason-%d", index) }>{ i18n.T(ctx, "package_updates.ignore_reason") }</label>
-						<input type="text" class="uk-input" id={ fmt.Sprintf("ignore-reason-%d", index) } name="reason" maxlength="256" placeholder={ i18n.T(ctx, "package_updates.ignore_reason_placeholder") }/>
+						<input type="text" class="uk-input" id={ fmt.Sprintf("ignore-reason-%d", index) } name="reason" maxlength="255" placeholder={ i18n.T(ctx, "package_updates.ignore_reason_placeholder") }/>
 					</div>
 					<div class="flex items-center gap-4">
 						<button
