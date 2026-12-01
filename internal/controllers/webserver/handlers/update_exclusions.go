@@ -12,6 +12,7 @@ import (
 	"github.com/open-uem/openuem-console/internal/models"
 	"github.com/open-uem/openuem-console/internal/views/computers_views"
 	"github.com/open-uem/openuem-console/internal/views/deploy_views"
+	"github.com/open-uem/openuem-console/internal/views/filters"
 	"github.com/open-uem/openuem-console/internal/views/partials"
 )
 
@@ -179,7 +180,7 @@ func (h *Handler) ComputerUnignoreUpdate(c echo.Context) error {
 
 // DeployUpdateExclusions shows the updates that are ignored on the computers of
 // the current organization, or by every organization in the console's global view
-func (h *Handler) DeployUpdateExclusions(c echo.Context) error {
+func (h *Handler) DeployUpdateExclusions(c echo.Context, successMessage string) error {
 	commonInfo, err := h.GetCommonInfo(c)
 	if err != nil {
 		return err
@@ -195,7 +196,18 @@ func (h *Handler) DeployUpdateExclusions(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_list", err.Error()), true))
 	}
 
-	return RenderView(c, deploy_views.DeployIndex("| Deploy", deploy_views.UpdateExclusions(c, exclusions, commonInfo), commonInfo))
+	// The computers an edited rule could be added to. The console's global view
+	// only manages the rules that apply to every organization, which cover
+	// every computer already
+	var agents []*ent.Agent
+	if tenantID != -1 {
+		agents, err = h.Model.GetAllAgents(filters.AgentFilter{}, commonInfo)
+		if err != nil {
+			return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_list", err.Error()), true))
+		}
+	}
+
+	return RenderView(c, deploy_views.DeployIndex("| Deploy", deploy_views.UpdateExclusions(c, exclusions, agents, successMessage, commonInfo), commonInfo))
 }
 
 // DeployUpdateExclusionDelete removes an ignored update rule
@@ -224,11 +236,13 @@ func (h *Handler) DeployUpdateExclusionDelete(c echo.Context) error {
 	}
 
 	found := false
+	packageName := ""
 	for _, e := range exclusions {
 		if e.ID != id {
 			continue
 		}
 		found = true
+		packageName = e.PackageName
 		// Rules that apply to every organization are only managed in the console's
 		// global view, so an organization can't erase a rule another one relies on
 		if tenantID != -1 && e.Edges.Owner == nil && e.Edges.Tenant == nil {
@@ -244,5 +258,89 @@ func (h *Handler) DeployUpdateExclusionDelete(c echo.Context) error {
 		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_delete", err.Error()), true))
 	}
 
-	return h.DeployUpdateExclusions(c)
+	return h.DeployUpdateExclusions(c, i18n.T(c.Request().Context(), "package_updates.unignored", packageName))
+}
+
+// DeployUpdateExclusionEdit edits an ignored update rule: it changes its reason
+// and can add the rule to more computers
+func (h *Handler) DeployUpdateExclusionEdit(c echo.Context) error {
+	commonInfo, err := h.GetCommonInfo(c)
+	if err != nil {
+		return err
+	}
+
+	tenantID, err := strconv.Atoi(commonInfo.TenantID)
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "tenants.could_not_convert_to_int", err.Error()), true))
+	}
+
+	// The exclusion must be one this organization can manage, like the remove
+	// action: its own rules, its computers' rules and the rules that apply to
+	// every organization (which only the console's global view may edit)
+	exclusions, err := h.Model.GetUpdateExclusions(tenantID)
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_list", err.Error()), true))
+	}
+
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "tenants.could_not_convert_to_int", err.Error()), false))
+	}
+
+	var exclusion *ent.UpdateExclusion
+	for _, e := range exclusions {
+		if e.ID != id {
+			continue
+		}
+		if tenantID != -1 && e.Edges.Owner == nil && e.Edges.Tenant == nil {
+			break
+		}
+		exclusion = e
+		break
+	}
+	if exclusion == nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.not_found"), false))
+	}
+
+	// The free-text reason is stored and shown to every console user, so it is
+	// bounded (the form suggests the same limit). An empty reason clears the note
+	reason := c.FormValue("reason")
+	if len(reason) > maxExclusionTextLength {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "package_updates.input_too_long"), false))
+	}
+
+	// The rule can be added to more computers, which must belong to the current
+	// organization and site. Rules that apply to an organization or to everyone
+	// cover every computer already, so only a computer's rule is extended. The
+	// uk-select of the form submits the selected computers as agentIds[]
+	params, err := c.FormParams()
+	if err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_edit", err.Error()), true))
+	}
+	agentIDs := []string{}
+	for _, agentID := range params["agentIds[]"] {
+		if agentID != "" {
+			agentIDs = append(agentIDs, agentID)
+		}
+	}
+	if exclusion.Edges.Owner != nil {
+		for _, agentID := range agentIDs {
+			if _, err := h.Model.GetAgentById(agentID, commonInfo); err != nil {
+				return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.computer_not_allowed"), false))
+			}
+		}
+	}
+
+	if err := h.Model.UpdateUpdateExclusion(id, reason); err != nil {
+		return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_edit", err.Error()), true))
+	}
+
+	if exclusion.Edges.Owner != nil && len(agentIDs) > 0 {
+		if err := h.Model.AddUpdateExclusionToAgents(exclusion, agentIDs, reason); err != nil {
+			return RenderError(c, partials.ErrorMessage(i18n.T(c.Request().Context(), "updateexclusions.could_not_add", err.Error()), true))
+		}
+		return h.DeployUpdateExclusions(c, i18n.T(c.Request().Context(), "updateexclusions.edited_added", exclusion.PackageName, len(agentIDs)))
+	}
+
+	return h.DeployUpdateExclusions(c, i18n.T(c.Request().Context(), "updateexclusions.edited", exclusion.PackageName))
 }

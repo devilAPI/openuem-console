@@ -185,6 +185,30 @@ func (m *Model) GetUpdateExclusions(tenantID int) ([]*ent.UpdateExclusion, error
 	).Order(ent.Asc(updateexclusion.FieldCreatedAt)).All(context.Background())
 }
 
+// UpdateUpdateExclusion edits an update exclusion by id: an empty reason
+// clears the note of the rule
+func (m *Model) UpdateUpdateExclusion(id int, reason string) error {
+	query := m.Client.UpdateExclusion.UpdateOneID(id)
+	if reason != "" {
+		query = query.SetReason(reason)
+	} else {
+		query = query.ClearReason()
+	}
+	return query.Exec(context.Background())
+}
+
+// AddUpdateExclusionToAgents adds the rule of an update exclusion to more
+// computers: it ignores the updates of the same package on each of them, with
+// the same reason as the edited rule
+func (m *Model) AddUpdateExclusionToAgents(e *ent.UpdateExclusion, agentIDs []string, reason string) error {
+	for _, agentID := range agentIDs {
+		if err := m.CreateUpdateExclusion(agentID, e.PackageID, e.PackageName, e.Source, reason, UpdateExclusionScopeComputer); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // DeleteUpdateExclusion removes an update exclusion by id
 func (m *Model) DeleteUpdateExclusion(id int) error {
 	return m.Client.UpdateExclusion.DeleteOneID(id).Exec(context.Background())

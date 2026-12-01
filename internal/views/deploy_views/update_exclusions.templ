@@ -1,6 +1,8 @@
 package deploy_views
 
 import (
+	"fmt"
+
 	"github.com/invopop/ctxi18n/i18n"
 	"github.com/labstack/echo/v4"
 	"github.com/open-uem/ent"
@@ -8,7 +10,7 @@ import (
 	"strconv"
 )
 
-templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, commonInfo *partials.CommonInfo) {
+templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, agents []*ent.Agent, successMessage string, commonInfo *partials.CommonInfo) {
 	<title>OpenUEM | { i18n.T(ctx, "Deploy") } | { i18n.T(ctx, actionTitle(TabUpdateExclusions)) } </title>
 	@partials.Header(c, []partials.Breadcrumb{{Title: i18n.T(ctx, "Deploy"), Url: string(templ.URL(partials.GetNavigationUrl(commonInfo, "/deploy")))}, {Title: i18n.T(ctx, actionTitle(TabUpdateExclusions)), Url: string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions))))}}, commonInfo)
 	<main class="grid flex-1 items-start gap-4 p-4 sm:px-6 sm:py-0 md:gap-8">
@@ -16,7 +18,7 @@ templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, common
 			<div class="uk-card-body uk-flex uk-flex-column gap-4">
 				@DeployNavbar(TabUpdateExclusions, commonInfo)
 				<div id="error" class="hidden"></div>
-				<div id="success" class="hidden"></div>
+				@partials.SuccessMessage(successMessage)
 				<div class="uk-card uk-card-default">
 					<div class="uk-card-header">
 						<h3 class="uk-card-title">{ i18n.T(ctx, "updateexclusions.title") }</h3>
@@ -65,18 +67,29 @@ templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, common
 											</td>
 											<td class="!align-middle">{ commonInfo.Translator.FmtDateMedium(e.CreatedAt.Local()) }</td>
 											<td class="!align-middle">
-												if canRemoveExclusion(e, commonInfo) {
-													<button
-														type="button"
-														class="text-red-600"
-														title={ i18n.T(ctx, "updateexclusions.remove") }
-														hx-post={ exclusionDeleteUrl(commonInfo, strconv.Itoa(e.ID)) }
-														hx-confirm={ i18n.T(ctx, "updateexclusions.confirm_remove", e.PackageName) }
-														hx-target="#main"
-														hx-swap="outerHTML"
-													>
-														<uk-icon hx-history="false" icon="trash-2" custom-class="h-5 w-5" uk-cloack></uk-icon>
-													</button>
+												if canManageExclusion(e, commonInfo) {
+													<div class="flex items-center gap-2">
+														<a
+															class="uk-button uk-button-default uk-button-small"
+															title={ i18n.T(ctx, "updateexclusions.edit") }
+															href={ templ.URL(fmt.Sprintf("#edit-exclusion-%d", e.ID)) }
+															uk-toggle
+														>
+															<uk-icon hx-history="false" icon="pencil" custom-class="h-4 w-4" uk-cloack></uk-icon>
+															{ i18n.T(ctx, "updateexclusions.edit") }
+														</a>
+														<button
+															type="button"
+															class="text-red-600"
+															title={ i18n.T(ctx, "updateexclusions.remove") }
+															hx-post={ exclusionDeleteUrl(commonInfo, strconv.Itoa(e.ID)) }
+															hx-confirm={ i18n.T(ctx, "updateexclusions.confirm_remove", e.PackageName) }
+															hx-target="#main"
+															hx-swap="outerHTML"
+														>
+															<uk-icon hx-history="false" icon="trash-2" custom-class="h-5 w-5" uk-cloack></uk-icon>
+														</button>
+													</div>
 												} else {
 													<span class="uk-text-small uk-text-muted" uk-tooltip={ "title: " + i18n.T(ctx, "updateexclusions.global_only") }>
 														<a class="uk-text-muted" href="/admin/updateexclusions">{ i18n.T(ctx, "package_updates.ignore_scope_everyone") }</a>
@@ -93,6 +106,64 @@ templ UpdateExclusions(c echo.Context, exclusions []*ent.UpdateExclusion, common
 			</div>
 		</div>
 	</main>
+	// The modal of every rule stays in the page, like the ignore modals of a
+	// computer's software updates page
+	for _, e := range exclusions {
+		if canManageExclusion(e, commonInfo) {
+			@editExclusionModal(e, exclusionCandidates(e, agents, exclusions), commonInfo)
+		}
+	}
+}
+
+// editExclusionModal is the dialog of the edit action of a rule: the reason can
+// be changed and a computer's rule can be added to more computers
+templ editExclusionModal(e *ent.UpdateExclusion, candidates []*ent.Agent, commonInfo *partials.CommonInfo) {
+	<div id={ fmt.Sprintf("edit-exclusion-%d", e.ID) } uk-modal>
+		<div class="uk-margin-auto-vertical uk-modal-dialog">
+			<button class="uk-modal-close-default dark:text-white" type="button" uk-close></button>
+			<div class="uk-modal-body flex flex-col gap-4">
+				<h2 class="uk-modal-title dark:text-white">{ i18n.T(ctx, "updateexclusions.edit_title", e.PackageName) }</h2>
+				<p class="uk-text-small uk-text-muted">{ i18n.T(ctx, "updateexclusions.edit_description") }</p>
+				<form
+					class="flex flex-col gap-4"
+					hx-post={ exclusionEditUrl(commonInfo, strconv.Itoa(e.ID)) }
+					hx-target="#main"
+					hx-swap="outerHTML"
+					hx-disabled-elt="find button"
+				>
+					<div class="flex flex-col gap-2">
+						<label class="uk-form-label dark:text-white" for={ fmt.Sprintf("edit-exclusion-reason-%d", e.ID) }>{ i18n.T(ctx, "package_updates.ignore_reason") }</label>
+						<input type="text" class="uk-input" id={ fmt.Sprintf("edit-exclusion-reason-%d", e.ID) } name="reason" maxlength="256" placeholder={ i18n.T(ctx, "package_updates.ignore_reason_placeholder") } value={ e.Reason }/>
+					</div>
+					if e.Edges.Owner != nil {
+						if len(candidates) > 0 {
+							<div class="flex flex-col gap-2">
+								<label class="uk-form-label dark:text-white" for={ fmt.Sprintf("edit-exclusion-agents-%d", e.ID) }>{ i18n.T(ctx, "updateexclusions.add_to_computers") }</label>
+								<uk-select id={ fmt.Sprintf("edit-exclusion-agents-%d", e.ID) } name="agentIds" multiple searchable placeholder={ i18n.T(ctx, "updateexclusions.select_computers") } uk-cloak>
+									for _, a := range candidates {
+										<option value={ a.ID }>{ a.Nickname }</option>
+									}
+								</uk-select>
+								<p class="uk-text-small uk-text-muted">{ i18n.T(ctx, "updateexclusions.add_to_computers_description") }</p>
+							</div>
+						} else {
+							<p class="uk-text-small uk-text-muted">{ i18n.T(ctx, "updateexclusions.no_more_computers") }</p>
+						}
+					}
+					<div class="flex items-center gap-4">
+						<button
+							type="submit"
+							class="uk-button uk-button-primary"
+							_={ fmt.Sprintf("on click call UIkit.modal(#edit-exclusion-%d).hide()", e.ID) }
+						>
+							<uk-icon hx-history="false" icon="check" custom-class="h-5 w-5 mr-2" uk-cloack></uk-icon>
+							{ i18n.T(ctx, "updateexclusions.edit_confirm") }
+						</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	</div>
 }
 
 // exclusionScopeKey returns the translation key of the scope of an update exclusion
@@ -107,13 +178,46 @@ func exclusionScopeKey(e *ent.UpdateExclusion) string {
 	}
 }
 
-// canRemoveExclusion reports if the current view may remove the rule: rules that
-// apply to every organization are only managed in the console's global view
-func canRemoveExclusion(e *ent.UpdateExclusion, commonInfo *partials.CommonInfo) bool {
+// canManageExclusion reports if the current view may edit or remove the rule:
+// rules that apply to every organization are only managed in the console's
+// global view
+func canManageExclusion(e *ent.UpdateExclusion, commonInfo *partials.CommonInfo) bool {
 	if e.Edges.Owner == nil && e.Edges.Tenant == nil {
 		return commonInfo.TenantID == "-1"
 	}
 	return true
+}
+
+// exclusionCandidates returns the computers an edited rule could be added to:
+// the computers of the organization that don't ignore the updates of the same
+// package yet. A rule that applies to an organization or to everyone covers
+// every computer already
+func exclusionCandidates(e *ent.UpdateExclusion, agents []*ent.Agent, exclusions []*ent.UpdateExclusion) []*ent.Agent {
+	if e.Edges.Owner == nil {
+		return nil
+	}
+
+	ignored := map[string]bool{}
+	for _, x := range exclusions {
+		if x.PackageID != e.PackageID {
+			continue
+		}
+		switch {
+		case x.Edges.Owner != nil:
+			ignored[x.Edges.Owner.ID] = true
+		default:
+			// An organization or everyone rule covers every computer
+			return nil
+		}
+	}
+
+	candidates := []*ent.Agent{}
+	for _, a := range agents {
+		if a.ID != e.Edges.Owner.ID && !ignored[a.ID] {
+			candidates = append(candidates, a)
+		}
+	}
+	return candidates
 }
 
 // exclusionDeleteUrl is the URL of the remove action. The console's global view
@@ -123,4 +227,12 @@ func exclusionDeleteUrl(commonInfo *partials.CommonInfo, id string) string {
 		return "/admin/updateexclusions/" + id + "/delete"
 	}
 	return string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions)+"/"+id+"/delete")))
+}
+
+// exclusionEditUrl is the URL of the edit action, like the remove action
+func exclusionEditUrl(commonInfo *partials.CommonInfo, id string) string {
+	if commonInfo.IsAdmin {
+		return "/admin/updateexclusions/" + id + "/edit"
+	}
+	return string(templ.URL(partials.GetNavigationUrl(commonInfo, actionPath(TabUpdateExclusions)+"/"+id+"/edit")))
 }
