@@ -32,6 +32,8 @@ Decisions taken:
 ## Testing
 
 - [x] Tested on the VM lab (2026-11-30): all scopes, badges, tooltips, un-ignore semantics, the global view delete, an XSS payload reason, and an update run where the agent itself skipped the ignored packages ("1 updated, 0 failed of 1 packages")
+- [x] Automated: the exclusion model functions are tested against a database (scopes, idempotency, the rules an agent and a view see, un-ignore with and without the global view, reason update and clear, adding a rule to more computers); the ignored badge picks the most specific rule; the queued update requests are refused without a run (malformed, too old, ignored-only, already running); all 7 locales load and every key resolves (the test fails on missing keys); the agent suites pass with the race detector
+- [x] Automated: the agent keeps its Windows log across service restarts (append with rotation) and logs when it finds an update run that was interrupted by an agent restart, with its start time and progress
 - [ ] Console: ignore a package on a computer page in each scope, verify the badge, the reason tooltip, the greyed row and the disabled checkbox; un-ignore removes the rules; the Deploy > Ignored updates tab lists and removes rules
 - [ ] Console: edit a rule in the Deploy > Ignored updates tab: change the reason, clear it, and add a computer's rule to more computers (the new rules show up as separate *This computer* rules with the edited reason; a reason bound to 256 characters; rules that apply to every organization are only editable in the console's global view)
 - [ ] Update selected / Update all don't update ignored packages (check the agent's run report)
