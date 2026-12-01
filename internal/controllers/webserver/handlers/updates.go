@@ -509,24 +509,43 @@ func (h *Handler) renderComputerAvailableUpdates(c echo.Context, successMessage 
 		return RenderError(c, partials.ErrorMessage(fmt.Sprintf("could not read the agent's response: %v", err), false))
 	}
 
-	// The rules that apply to this computer, keyed by package id. The most
-	// specific one wins: the computer's own rule over its organization's over
-	// everyone's, so the badge shows the scope that's actually ignored
-	ignored := map[string]*ent.UpdateExclusion{}
-	for _, e := range exclusions {
-		switch {
-		case e.Edges.Owner != nil:
-			ignored[e.PackageID] = e
-		case e.Edges.Tenant != nil:
-			if _, ok := ignored[e.PackageID]; !ok {
-				ignored[e.PackageID] = e
-			}
-		default:
-			if _, ok := ignored[e.PackageID]; !ok {
-				ignored[e.PackageID] = e
-			}
-		}
-	}
+	// The rules that apply to this computer, keyed by package id, the most
+	// specific one of them: the badge shows the scope that's actually ignored
+	ignored := ignoredByPackage(exclusions)
 
 	return RenderView(c, computers_views.AvailableUpdates(agentID, &response, ignored, successMessage, commonInfo))
+}
+
+// ignoredByPackage keys the exclusions by package id. A package can be ignored
+// by a rule of the computer, one of its organization and one that applies to
+// every organization at the same time: the most specific one wins, so the
+// badge shows the rule that manages the package in this view, like the
+// exclusion of the ignore confirmation does
+func ignoredByPackage(exclusions []*ent.UpdateExclusion) map[string]*ent.UpdateExclusion {
+	ignored := map[string]*ent.UpdateExclusion{}
+	for _, e := range exclusions {
+		current, ok := ignored[e.PackageID]
+		if !ok || exclusionMoreSpecific(e, current) {
+			ignored[e.PackageID] = e
+		}
+	}
+	return ignored
+}
+
+// exclusionMoreSpecific reports if e ignores the updates on fewer computers
+// than current: a computer's rule over its organization's over everyone's
+func exclusionMoreSpecific(e, current *ent.UpdateExclusion) bool {
+	return exclusionSpecificity(e) > exclusionSpecificity(current)
+}
+
+// exclusionSpecificity ranks how specific the scope of an exclusion is
+func exclusionSpecificity(e *ent.UpdateExclusion) int {
+	switch {
+	case e.Edges.Owner != nil:
+		return 3
+	case e.Edges.Tenant != nil:
+		return 2
+	default:
+		return 1
+	}
 }

@@ -112,24 +112,7 @@ func (h *Handler) exclusionForPackage(agentID, packageID string) (*ent.UpdateExc
 	if err != nil {
 		return nil, err
 	}
-	var organization, everyone *ent.UpdateExclusion
-	for _, e := range exclusions {
-		if e.PackageID != packageID {
-			continue
-		}
-		switch {
-		case e.Edges.Owner != nil:
-			return e, nil
-		case e.Edges.Tenant != nil:
-			organization = e
-		default:
-			everyone = e
-		}
-	}
-	if organization != nil {
-		return organization, nil
-	}
-	return everyone, nil
+	return ignoredByPackage(exclusions)[packageID], nil
 }
 
 // ComputerUnignoreUpdate stops ignoring the updates of a package on a computer.
