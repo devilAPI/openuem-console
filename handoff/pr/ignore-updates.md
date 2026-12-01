@@ -11,6 +11,7 @@ Packages whose updates OpenUEM should not deploy can be ignored, per computer, p
 | Computer > Deploy > **Software updates** | Every package row gets an **Ignore** action: a dialog picks the scope (this computer, this organization or everyone) and an optional reason |
 | Ignored rows | Stay listed, greyed out, unchecked and disabled, with an *Ignored* badge showing the scope and the reason in its tooltip, and a **Stop ignoring** action |
 | Deploy > **Ignored updates** | New tab listing every rule of the organization (and the global rules and its computers' rules) with scope, reason, creation date and a remove action |
+| Deploy > Ignored updates > **Edit** | Every rule gets an edit action: a dialog changes the reason (an empty reason clears the note) and, for a computer's rule, adds the same rule to more computers of the organization with a searchable multi-select. New rules for other computers get the edited reason. Rules of the current view only, like the remove action |
 | Update runs | Ignored packages are not updated by *Update selected*, *Update all*, scheduled update tasks, or queued runs for offline computers |
 | Dashboard | The *updates needed* counts ignore the excluded packages |
 
@@ -32,6 +33,7 @@ Decisions taken:
 
 - [x] Tested on the VM lab (2026-11-30): all scopes, badges, tooltips, un-ignore semantics, the global view delete, an XSS payload reason, and an update run where the agent itself skipped the ignored packages ("1 updated, 0 failed of 1 packages")
 - [ ] Console: ignore a package on a computer page in each scope, verify the badge, the reason tooltip, the greyed row and the disabled checkbox; un-ignore removes the rules; the Deploy > Ignored updates tab lists and removes rules
+- [ ] Console: edit a rule in the Deploy > Ignored updates tab: change the reason, clear it, and add a computer's rule to more computers (the new rules show up as separate *This computer* rules with the edited reason; a reason bound to 256 characters; rules that apply to every organization are only editable in the console's global view)
 - [ ] Update selected / Update all don't update ignored packages (check the agent's run report)
 - [ ] The dashboard's *updates needed* counts exclude ignored packages
 - [ ] All 7 locales render (a `locales_test.go` now checks that every new key is translated)
