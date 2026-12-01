@@ -189,6 +189,11 @@ func (h *Handler) Register(e *echo.Echo, registerRateLimit float64) {
 	e.POST("/admin/updateexclusions/:id/delete", h.DeployUpdateExclusionDelete, h.IsAuthenticated)
 	e.POST("/deploy/updateexclusions/:id/delete", h.DeployUpdateExclusionDelete, h.IsAuthenticated)
 	e.GET("/deploy/library", h.DeployLibrary, h.IsAuthenticated)
+	// The console's global view: only the packages available to every organization
+	e.GET("/admin/library", h.DeployLibrary, h.IsAuthenticated)
+	e.POST("/admin/library", h.DeployLibraryUpload, h.IsAuthenticated)
+	e.POST("/admin/library/delete", h.DeployLibraryDelete, h.IsAuthenticated)
+	e.POST("/admin/library/register", h.DeployLibraryRegister, h.IsAuthenticated)
 	e.GET("/deploy/scheduled", h.ScheduledEvents, h.IsAuthenticated)
 	e.GET("/deploy/scheduled/new", h.NewScheduledEvent, h.IsAuthenticated)
 	e.GET("/deploy/scheduled/searchpackages", h.ScheduledEventSearchPackages, h.IsAuthenticated)
