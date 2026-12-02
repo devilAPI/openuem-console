@@ -70,6 +70,9 @@ param(
     [string]$SshUser = "root",
     # SSH port of the server, -P like scp
     [Alias("P")][int]$SshPort = 22,
+    # Folder of the OpenUEM installation on the server, where the certificates and
+    # the agents are copied from over SSH
+    [string]$ServerDir = "/opt/openuem",
     [string]$AgentVersion = "0.11.0",
     [int]$NatsPort = 4433,
     [int]$SftpPort = 2022,
@@ -255,7 +258,7 @@ if ($FilesDir) {
     # console (over SSH or a remote management tool). ssh still asks for the password on
     # the console.
     $tarFile = Join-Path $WorkDir "openuem-files.tar"
-    $remoteCmd = "tar -C /opt/openuem -chf - " + ($remoteFiles -join " ")
+    $remoteCmd = "tar -C $ServerDir -chf - " + ($remoteFiles -join " ")
     $ssh = Start-Process -FilePath "ssh.exe" -ArgumentList "-p $SshPort $SshUser@$ServerIP `"$remoteCmd`"" `
         -RedirectStandardOutput $tarFile -NoNewWindow -Wait -PassThru
     if ($ssh.ExitCode -ne 0) { throw "Copying the files from the server failed (ssh exit code $($ssh.ExitCode))" }

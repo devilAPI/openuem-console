@@ -263,6 +263,15 @@ REPO_EOF
         rpm --import /tmp/openuem-pgp.key
         rm -f /tmp/openuem-pgp.key
         dnf install -y openuem-agent
+        # So that a later dnf upgrade doesn't replace the fork's binary again and
+        # re-enable the official updater. The versionlock plugin ships the command.
+        dnf install -y python3-dnf-plugin-versionlock >/dev/null 2>&1 ||
+            dnf install -y dnf5-plugin-versionlock >/dev/null 2>&1 || true
+        if dnf versionlock add openuem-agent >/dev/null 2>&1 || dnf versionlock openuem-agent >/dev/null 2>&1; then
+            info "Locked the openuem-agent package: a dnf upgrade keeps the fork's binary"
+        else
+            warn "could not lock the openuem-agent package: a dnf upgrade installs the official agent again"
+        fi
         ;;
     *)
         [ -f "$OFFICIAL_DEB_FILE" ] ||
@@ -339,6 +348,12 @@ if [ -f "$AGENT_BIN" ] && [ ! -f "$AGENT_BIN.official" ]; then
     cp -p "$AGENT_BIN" "$AGENT_BIN.official"
     OFFICIAL_SAVED=1
 fi
+# The binary that runs now is kept, so a failed update can roll back to it, like the
+# Windows installer does. The official binary is saved separately below.
+PREVIOUS_BIN="$AGENT_BIN.previous"
+if [ -f "$AGENT_BIN" ]; then
+    cp -p "$AGENT_BIN" "$PREVIOUS_BIN"
+fi
 install -m 755 "$FILES_DIR/linux-$ARCH/openuem-agent" "$AGENT_BIN.new"
 mv -f "$AGENT_BIN.new" "$AGENT_BIN"
 chown -R openuem-agent:openuem-agent "$AGENT_DIR" 2>/dev/null || true
@@ -361,9 +376,23 @@ fi
 
 sleep 5
 if ! systemctl is-active --quiet openuem-agent; then
+    # The new binary doesn't run: restore the one that ran before, so the computer
+    # stays manageable instead of dying with its agent down
+    if [ -f "$PREVIOUS_BIN" ]; then
+        warn "the fork's agent does not run, restoring the previous binary"
+        mv -f "$PREVIOUS_BIN" "$AGENT_BIN"
+        chown -R openuem-agent:openuem-agent "$AGENT_DIR" 2>/dev/null || true
+        systemctl restart openuem-agent >/dev/null 2>&1 || true
+        journalctl -u openuem-agent -n 20 --no-pager >&2 || true
+        if systemctl is-active --quiet openuem-agent; then
+            die "the new agent does not run; the previous binary was restored and the service is up again"
+        fi
+        die "the new agent does not run and the previous binary does not start either, see the log above"
+    fi
     journalctl -u openuem-agent -n 20 --no-pager >&2 || true
     die "the openuem-agent service is not running, see the log above"
 fi
+rm -f "$PREVIOUS_BIN"
 
 printf '\n\033[1;32mOpenUEM agent service: running (fork build %s)\033[0m\n' "${AGENT_COMMIT:-unknown}"
 if [ "$OFFICIAL_SAVED" = "1" ]; then

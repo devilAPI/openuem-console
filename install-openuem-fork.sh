@@ -37,6 +37,9 @@ BUILD_AGENTS="${BUILD_AGENTS:-1}"
 # versions are kept before older ones are deleted.
 AGENT_PKG_VERSION="${AGENT_PKG_VERSION:-}"
 AGENT_PKG_KEEP="${AGENT_PKG_KEEP:-5}"
+# Every run builds the agents of one commit into agent-builds/<commit>; the newest
+# AGENT_BUILDS_KEEP folders are kept, the older ones are deleted
+AGENT_BUILDS_KEEP="${AGENT_BUILDS_KEEP:-3}"
 # The Windows setup program openuem-agent-fork-setup.exe bundles the official agent
 # installer of this version, the fork's agent, the certificates and
 # install-openuem-agent-fork.ps1 (taken from next to this script or downloaded).
@@ -408,11 +411,21 @@ docker compose up -d --remove-orphans
 [ "$FIRST_INSTALL" = "1" ] || docker compose up -d --force-recreate console
 [ "$FIRST_INSTALL" = "1" ] || [ "$BUILD_WORKER" = "0" ] || docker compose up -d --force-recreate agents-worker
 
+console_running=""
 for _ in $(seq 1 30); do
-    [ "$(docker inspect -f '{{.State.Running}}' openuem-console 2>/dev/null)" = "true" ] && break
+    if [ "$(docker inspect -f '{{.State.Running}}' openuem-console 2>/dev/null)" = "true" ]; then
+        console_running=1
+        break
+    fi
     sleep 2
 done
 docker compose ps --format 'table {{.Name}}\t{{.Status}}'
+[ -n "$console_running" ] ||
+    die "the openuem-console container is not running, check with 'docker logs openuem-console'"
+
+# The certificate files are written by the openuem-certs container with its default
+# umask: no other account on the server may read the private keys and the admin login
+find "$INSTALL_DIR/certificates" -type f \( -name '*.key' -o -name '*.pfx' \) -exec chmod 600 {} + 2>/dev/null || true
 
 # ----------------------------------------------------------------------------
 # Agents from the fork
@@ -446,8 +459,10 @@ if [ "$BUILD_AGENTS" = "1" ]; then
     # with its certificates: keep it internal.
     # ------------------------------------------------------------------------
     info "Building the Windows setup program openuem-agent-fork-setup.exe (Inno Setup $INNO_SETUP_VERSION)"
+    # The colon is a valid character of IPv6 addresses; the values are written into
+    # quoted settings and Inno Setup defines
     for value in "$SERVER_IP" "$OPENUEM_DOMAIN" "$NATS_PORT" "$AGENT_SFTP_PORT" "$AGENT_VNC_PORT" "$OFFICIAL_AGENT_VERSION" "$INNO_SETUP_VERSION" "$AGENT_COMMIT"; do
-        [[ "$value" =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid value for the setup program: $value"
+        [[ "$value" =~ ^[A-Za-z0-9._:-]+$ ]] || die "invalid value for the setup program: $value"
     done
     SETUP_BUILD="$INSTALL_DIR/agent-builds/.setup-build"
     rm -rf "$SETUP_BUILD"
@@ -731,6 +746,13 @@ SETTINGS_EOF
     } >"$LINUX_BUILD/openuem-agent-fork-install.sh"
     install -m 600 "$LINUX_BUILD/openuem-agent-fork-install.sh" "$AGENTS_DIR/linux/openuem-agent-fork-install.sh"
     rm -rf "$LINUX_BUILD"
+
+    # Every run adds a folder with the agents of one commit: keep only the newest
+    # few, the current one is the newest and 'latest' points to it
+    mapfile -t old_builds < <(ls -1t "$INSTALL_DIR/agent-builds" | grep -vx -e latest -e official | tail -n +"$((AGENT_BUILDS_KEEP + 1))")
+    for old in "${old_builds[@]}"; do
+        [ -n "$old" ] && rm -rf -- "$INSTALL_DIR/agent-builds/$old"
+    done
 fi
 
 # ----------------------------------------------------------------------------
