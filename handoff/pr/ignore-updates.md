@@ -43,10 +43,20 @@ Decisions taken:
 
 Accepted, non-blocking findings (reviewer-confirmed):
 
-- Scheduled-event deploys don't set `Repository` (pre-existing behavior): a scheduled install/update/uninstall of a library package searches every winget source, so it can fail where interactive deploys succeed if the community source misbehaves under SYSTEM. Align the field later.
+- ~~Scheduled-event deploys don't set `Repository`~~: **fixed 2026-12-02** (console commit `401620c`, with the computer page's deploys); both are cherry-picked into PR #499 (`06ae98e`) and PR #515 (`18f6292`).
 - The winget source token key is derived from the JWT key, so upgrading the console rotates every agent's token: already-registered source URLs 401 until re-registration (the 30-minute job or a manual register self-heals). **Rollout note:** run the library registration after upgrading.
 - Queued update requests snapshot `IgnoredPackageIDs` at queue time, so a rule created while a computer is offline applies from its next run, not the queued one.
 - The agent's log rotation is checked at startup only: growth within a very long session is unbounded (bounded across restarts).
+
+## Follow-up round (2026-12-02)
+
+A second review round (adversarial reviewers of the console, the agent and the deployment surface) found and fixed, all pushed:
+
+- **Console:** the `Repository` field of a deploy action was only set by Deploy → Install with selected agents; the computer page's install/update/uninstall and the scheduled deploys pin the console's winget repository now (`0e2c52f`, `401620c`). The library fixes of the feature branches (global view `854987e`/`d8a8fd6`, security hardening `d0d9cbc`) and the repository fixes are cherry-picked into the two console PR branches.
+- **Agent:** installs, uninstalls and profile tasks take the package manager lock now, like the updates do, so a deploy can't run winget concurrently with a bulk update run (`4f2a97d`).
+- **Install scripts:** dnf systems versionlock the agent package (no silent revert by `dnf upgrade`), the certificate keys are chmod 600 after the certs container runs (they were world-readable), IPv6 server addresses no longer abort the Windows setup build, a failed Linux agent update restores the previous binary (the service stays up), `agent-builds/<commit>` folders are pruned (`AGENT_BUILDS_KEEP`, default 3), the Windows SSH mode takes the server's install dir as `-ServerDir`, and the health check fails when the console container doesn't come up.
+- **Branches:** the superseded `feature/bulk-software-updates` remotes (console, agent) and the merged `remove-task-uploads` (agent) are deleted; the nats one stays (the nats ignore branch doesn't contain it).
+- Accepted as-is: the worker falls back to the community winget source when its library query fails (logged, the fallback only affects profile tasks), and `winget_update` profile tasks are accepted but ignored by the worker (inherited from upstream, no fork UI creates them).
 
 ## Notes for the PR
 
