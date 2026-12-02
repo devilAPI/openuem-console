@@ -554,6 +554,8 @@ no:
     unsupported: "Agenten støtter ikke programvareoppdateringer"
     result_counts: "%d oppdatert, %d mislyktes, %d allerede oppdatert"
     nothing_to_update: "Ingenting å oppdatere"
+    filter_by_status: "Filtrer etter oppdateringsstatus"
+    finished_with_failures: "Fullført med feil"
   scheduled:
     tab: "Planlagte oppgaver"
     title: "Planlagte oppgaver"

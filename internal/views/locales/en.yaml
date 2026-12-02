@@ -554,6 +554,8 @@ en:
     unsupported: "The agent doesn't support software updates"
     result_counts: "%d updated, %d failed, %d already up to date"
     nothing_to_update: "Nothing to update"
+    filter_by_status: "Filter by update status"
+    finished_with_failures: "Finished with failures"
   scheduled:
     tab: "Scheduled tasks"
     title: "Scheduled tasks"

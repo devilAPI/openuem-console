@@ -554,6 +554,8 @@ de:
     unsupported: "Der Agent unterstützt keine Softwareupdates"
     result_counts: "%d aktualisiert, %d fehlgeschlagen, %d bereits aktuell"
     nothing_to_update: "Keine Updates verfügbar"
+    filter_by_status: "Nach Update-Status filtern"
+    finished_with_failures: "Mit Fehlern abgeschlossen"
   scheduled:
     tab: "Geplante Aufgaben"
     title: "Geplante Aufgaben"

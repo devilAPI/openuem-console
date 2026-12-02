@@ -554,6 +554,8 @@ ca:
     unsupported: "L'agent no admet actualitzacions de programari"
     result_counts: "%d actualitzats, %d fallits, %d ja actualitzats"
     nothing_to_update: "Res per actualitzar"
+    filter_by_status: "Filtra per estat d'actualització"
+    finished_with_failures: "Finalitzada amb errors"
   scheduled:
     tab: "Tasques programades"
     title: "Tasques programades"

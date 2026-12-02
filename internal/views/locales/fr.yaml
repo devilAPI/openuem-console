@@ -554,6 +554,8 @@ fr:
     unsupported: "L'agent ne prend pas en charge les mises à jour logicielles"
     result_counts: "%d mis à jour, %d en échec, %d déjà à jour"
     nothing_to_update: "Rien à mettre à jour"
+    filter_by_status: "Filtrer par état de mise à jour"
+    finished_with_failures: "Terminée avec des échecs"
   scheduled:
     tab: "Tâches planifiées"
     title: "Tâches planifiées"
