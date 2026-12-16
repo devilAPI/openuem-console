@@ -679,14 +679,14 @@ begin
     'Specify the port number',
     'The agent can offer a SFTP server for remote logical disk management (file browser, upload and download). The access is secured using digital certificates. If you don''t wish to enable this service leave the port empty');
   SftpPage.Add('Port:', False);
-  SftpPage.Values[0] := PortParam('sftp', '{#SftpPort}');
+  SftpPage.Values[0] := PortParam('sftp', '');
 
   VncPage := CreateInputQueryPage(SftpPage.ID,
     'VNC',
     'Specify the port number',
     'The agent can offer a VNC proxy service to offer remote assistance. The access is secured using digital certificates. If you don''t wish to enable this service leave the port empty');
   VncPage.Add('Port:', False);
-  VncPage.Values[0] := PortParam('vnc', '{#VncPort}');
+  VncPage.Values[0] := PortParam('vnc', '');
 
   CertPage := CreateInputFilePage(VncPage.ID,
     'Certificates',

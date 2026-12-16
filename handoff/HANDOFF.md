@@ -254,7 +254,8 @@ curl -fsSL https://raw.githubusercontent.com/devilAPI/openuem-console/install-sc
 - **Settings baked in:** `SERVER_IP`, the domain, the NATS port and `AGENT_SFTP_PORT`/`AGENT_VNC_PORT`.
   No hosts entries are written; DNS must resolve the names.
 - **Wizard pages (2026-12-16, like the official setup's):** NATS server URL (`host:port`, default
-  `nats.<domain>:<port>`), SFTP port, VNC port (an empty port disables the service), CA certificate,
+  `nats.<domain>:<port>`), SFTP port and VNC port (empty by default = service disabled; `/sftp=<port>`
+  and `/vnc=<port>` set them), CA certificate,
   agent certificate, agent private key and SFTP certificate (empty = the certificates bundled in the
   setup), organization and site IDs (both numbers or both empty). Each page's default comes from the
   official setup's parameters `/server=<host:port> /sftp=<port> /vnc=<port> /cacert= /cert= /key=
@@ -263,8 +264,8 @@ curl -fsSL https://raw.githubusercontent.com/devilAPI/openuem-console/install-sc
   `-NatsPort`, `-SftpPort` and `-VncPort` (empty `-SftpPort`/`-VncPort` = the service disabled in
   `openuem.ini`, the agent doesn't start it). Verified: the setup compiles with ISCC 6.6.1 without
   warnings; a silent run on uemclient1 with `/server=nats.uem.example.com:4433 /sftp= /vnc=1443
-  /OVERWRITE` exits 0 and writes `SFTPPort =` (empty); a run without wizard options restores
-  `SFTPPort = 2022`, `VNCProxyPort = 1443`; the wizard pages were screenshotted in the VM's console
+  /OVERWRITE` exits 0 and writes `SFTPPort =` (empty); a run with only `/server=` and `/OVERWRITE`
+  (SFTP and VNC empty by default) exits 0 with `SFTPPort =` and `VNCProxyPort =` empty; the wizard pages were screenshotted in the VM's console
   session, and the organization page rejects non-numeric IDs. Not verified: the official installer's
   own handling of an empty `/sftp=` (the agent's config reads it as disabled).
 - **Options:** `/ORG=<id> /SITE=<id>` (organization and site of a new computer, passed to the
