@@ -74,9 +74,12 @@ param(
     # the agents are copied from over SSH
     [string]$ServerDir = "/opt/openuem",
     [string]$AgentVersion = "0.11.0",
+    # Host name of the NATS server, default nats.<domain>
+    [string]$NatsHost,
     [int]$NatsPort = 4433,
-    [int]$SftpPort = 2022,
-    [int]$VncPort = 1443,
+    # Ports of the agent's SFTP server and VNC proxy; an empty value disables the service
+    [ValidatePattern('^[0-9]*$')][string]$SftpPort = "2022",
+    [ValidatePattern('^[0-9]*$')][string]$VncPort = "1443",
     [string]$WorkDir = "C:\openuem-agent",
     # Install only the official agent, without the fork's binary
     [switch]$OfficialOnly,
@@ -131,7 +134,7 @@ if ($Log) {
 # --- Settings -----------------------------------------------------------------
 # Settings that aren't given come from the last run, then from what is installed
 $configFile = Join-Path $env:ProgramData "OpenUEM-fork\install-agent.json"
-$rememberedSettings = "ServerIP", "Domain", "SshUser", "SshPort", "NatsPort", "SftpPort", "VncPort", "WorkDir"
+$rememberedSettings = "ServerIP", "Domain", "SshUser", "SshPort", "NatsHost", "NatsPort", "SftpPort", "VncPort", "WorkDir"
 $settingSource = @{}
 foreach ($name in $rememberedSettings) {
     $settingSource[$name] = if ($PSBoundParameters.ContainsKey($name)) { "parameter" } else { "default" }
@@ -165,9 +168,9 @@ if ($installed -and $installed.PathName -match '^"?([^"]+\.exe)') {
                 Use-Setting "Domain" $Matches[1] "installed agent"
                 Use-Setting "NatsPort" ([int]$Matches[2]) "installed agent"
             } elseif ($line -match '^\s*SFTPPort\s*=\s*(\d+)') {
-                Use-Setting "SftpPort" ([int]$Matches[1]) "installed agent"
+                Use-Setting "SftpPort" $Matches[1] "installed agent"
             } elseif ($line -match '^\s*VNCProxyPort\s*=\s*(\d+)') {
-                Use-Setting "VncPort" ([int]$Matches[1]) "installed agent"
+                Use-Setting "VncPort" $Matches[1] "installed agent"
             }
         }
     }
@@ -213,7 +216,7 @@ foreach ($tool in $(if ($FilesDir) { @() } else { "ssh.exe", "tar.exe" })) {
     }
 }
 
-$natsServer = "nats.$Domain"
+$natsServer = if ($NatsHost) { $NatsHost } else { "nats.$Domain" }
 Write-Step "Checking the connection to ${natsServer}:$NatsPort (DNS must resolve it)"
 if (-not (Test-NetConnection $natsServer -Port $NatsPort -InformationLevel Quiet -WarningAction SilentlyContinue)) {
     throw "Can't reach ${natsServer}:$NatsPort. Check the DNS records for $Domain and that the server is running"

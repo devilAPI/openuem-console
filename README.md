@@ -50,10 +50,14 @@ Flags aus (`/server=<nats>:<port> /sftp=<port> /vnc=<port> /VERYSILENT`, Zertifi
 liegen neben dem Installer bzw. werden über `/cacert= /cert= /key= /sftpcert=`
 übergeben, optional `/tenantid= /siteid=`) und tauscht danach das installierte
 Agent-Binary gegen das Fork-Build (das offizielle bleibt als `<binary>.official`).
-Aufruf: `setup.exe /ORG=<id> /SITE=<id> /DOMAIN=... /SERVERIP=... /OVERWRITE`
-(IDs siehe Adresszeile der Konsole `/tenant/<org>/site/<site>/`, `/OVERWRITE` schreibt
-die installierte Agent-config um), Exit-Code 0/1, Log in
-`%ProgramData%\OpenUEM-fork\install-agent.log`.
+Ohne Parameter zeigt der Setup dieselben Seiten wie der offizielle Installer: NATS-Server-URL,
+SFTP-Port, VNC-Port (leer = Dienst aus), Zertifikate (leer = die im Setup enthaltenen) und
+Organisation/Site. Die Standardwerte kommen aus den offiziellen Parametern
+(`/server=<host:port> /sftp=<port> /vnc=<port> /cacert= /cert= /key= /sftpcert= /tenantid= /siteid=`),
+so funktioniert derselbe Aufruf für beide Setups. Aufruf mit Fork-Parametern:
+`setup.exe /ORG=<id> /SITE=<id> /DOMAIN=... /SERVERIP=... /OVERWRITE` (IDs siehe Adresszeile der
+Konsole `/tenant/<org>/site/<site>/`, `/OVERWRITE` schreibt die installierte Agent-config um),
+Exit-Code 0/1, Log in `%ProgramData%\OpenUEM-fork\install-agent.log`.
 
 **Linux** (jede systemd-Distribution, als root) — Installer vom Server holen und:
 
