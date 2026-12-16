@@ -5,10 +5,23 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/open-uem/ent"
+	"github.com/open-uem/ent/predicate"
 	"github.com/open-uem/ent/softwarepackage"
 	"github.com/open-uem/openuem-console/internal/views/filters"
 	"github.com/open-uem/openuem-console/internal/views/partials"
 )
+
+// packagesMatchingSearch matches the packages whose name or identifier contains the text
+// of a search. Both are searched: the identifier is what a deployment uses, and a package
+// of the console's own winget repository is identified by an id its name doesn't repeat,
+// e.g. the package "Tandem" has the identifier custom.tandem, so searching for the
+// identifier found nothing.
+func packagesMatchingSearch(search string) predicate.SoftwarePackage {
+	return softwarepackage.Or(
+		softwarepackage.NameContainsFold(search),
+		softwarepackage.PackageIDContainsFold(search),
+	)
+}
 
 func (m *Model) SearchPackages(packageName string, p partials.PaginationAndSort, f filters.DeployPackageFilter) ([]*ent.SoftwarePackage, error) {
 	sources := []string{}
@@ -16,7 +29,7 @@ func (m *Model) SearchPackages(packageName string, p partials.PaginationAndSort,
 		sources = append(sources, s)
 	}
 
-	query := m.Client.SoftwarePackage.Query().Where(softwarepackage.NameContainsFold(packageName))
+	query := m.Client.SoftwarePackage.Query().Where(packagesMatchingSearch(packageName))
 	if len(f.ExcludePackageIDs) > 0 {
 		query.Where(notLibraryPackages(f.ExcludePackageIDs))
 	}
@@ -62,7 +75,7 @@ func (m *Model) CountPackages(packageName string, f filters.DeployPackageFilter)
 		sources = append(sources, s)
 	}
 
-	query := m.Client.SoftwarePackage.Query().Where(softwarepackage.NameContainsFold(packageName))
+	query := m.Client.SoftwarePackage.Query().Where(packagesMatchingSearch(packageName))
 	if len(f.ExcludePackageIDs) > 0 {
 		query.Where(notLibraryPackages(f.ExcludePackageIDs))
 	}
@@ -78,7 +91,7 @@ func (m *Model) CountPackages(packageName string, f filters.DeployPackageFilter)
 // the console's own winget repository, without the excluded packages (those of the
 // repository that belong to other organizations)
 func (m *Model) SearchAllWingetPackages(packageName string, excludePackageIDs []string) ([]*ent.SoftwarePackage, error) {
-	query := m.Client.SoftwarePackage.Query().Where(softwarepackage.NameContainsFold(packageName), softwarepackage.SourceIn("winget", LibraryPackageSource))
+	query := m.Client.SoftwarePackage.Query().Where(packagesMatchingSearch(packageName), softwarepackage.SourceIn("winget", LibraryPackageSource))
 	if len(excludePackageIDs) > 0 {
 		query.Where(notLibraryPackages(excludePackageIDs))
 	}
@@ -86,13 +99,13 @@ func (m *Model) SearchAllWingetPackages(packageName string, excludePackageIDs []
 }
 
 func (m *Model) SearchAllFlatpakPackages(packageName string) ([]*ent.SoftwarePackage, error) {
-	return m.Client.SoftwarePackage.Query().Where(softwarepackage.NameContainsFold(packageName), softwarepackage.Source("flatpak")).All(context.Background())
+	return m.Client.SoftwarePackage.Query().Where(packagesMatchingSearch(packageName), softwarepackage.Source("flatpak")).All(context.Background())
 }
 
 func (m *Model) SearchAllHomeBrewFormulaePackages(packageName string) ([]*ent.SoftwarePackage, error) {
-	return m.Client.SoftwarePackage.Query().Where(softwarepackage.NameContainsFold(packageName), softwarepackage.Source("brew"), softwarepackage.BrewType("formula")).All(context.Background())
+	return m.Client.SoftwarePackage.Query().Where(packagesMatchingSearch(packageName), softwarepackage.Source("brew"), softwarepackage.BrewType("formula")).All(context.Background())
 }
 
 func (m *Model) SearchAllHomeBrewCasksPackages(packageName string) ([]*ent.SoftwarePackage, error) {
-	return m.Client.SoftwarePackage.Query().Where(softwarepackage.NameContainsFold(packageName), softwarepackage.Source("brew"), softwarepackage.BrewType("cask")).All(context.Background())
+	return m.Client.SoftwarePackage.Query().Where(packagesMatchingSearch(packageName), softwarepackage.Source("brew"), softwarepackage.BrewType("cask")).All(context.Background())
 }

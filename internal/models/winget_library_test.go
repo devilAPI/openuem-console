@@ -97,3 +97,47 @@ func TestProfileTenantIDs(t *testing.T) {
 	_, err = m.ProfileTenantIDs(globalProfile.ID + 100)
 	assert.Error(t, err, "unknown profile")
 }
+
+func TestSearchPackagesByIdentifier(t *testing.T) {
+	ctx := context.Background()
+	client := enttest.Open(t, "sqlite3", "file:packagesearchid?mode=memory&_fk=1")
+	defer client.Close()
+	m := Model{Client: client}
+
+	// A package of the console's own winget repository: its name doesn't contain the
+	// identifier, which is what a deployment uses and what the user types
+	client.SoftwarePackage.Create().SetPackageID("custom.tandem").SetName("Tandem").SetSource(LibraryPackageSource).ExecX(ctx)
+	client.SoftwarePackage.Create().SetPackageID("TandemHealth.Tandem").SetName("Tandem").SetSource("winget").ExecX(ctx)
+
+	f := filters.DeployPackageFilter{Sources: []string{"winget", LibraryPackageSource}}
+	p := partials.PaginationAndSort{SortBy: "name", SortOrder: "asc", CurrentPage: 1, PageSize: 10}
+
+	ids := func(packages []*ent.SoftwarePackage) []string {
+		out := []string{}
+		for _, p := range packages {
+			out = append(out, p.PackageID)
+		}
+		return out
+	}
+
+	// The name is searched
+	found, err := m.SearchPackages("tandem", p, f)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"custom.tandem", "TandemHealth.Tandem"}, ids(found))
+
+	// And so is the identifier, in any case
+	for _, search := range []string{"custom.tandem", "Custom.Tandem", "CUSTOM.TANDEM", "custom.tan"} {
+		found, err = m.SearchPackages(search, p, f)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"custom.tandem"}, ids(found), search)
+
+		count, err := m.CountPackages(search, f)
+		require.NoError(t, err)
+		assert.Equal(t, 1, count, search)
+	}
+
+	// The task form's search matches the identifier too
+	found, err = m.SearchAllWingetPackages("custom.tandem", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"custom.tandem"}, ids(found))
+}
